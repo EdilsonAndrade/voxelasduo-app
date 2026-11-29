@@ -58,6 +58,8 @@ export interface ResultadoCalculadora {
   precoSiteCentavos: number | null;
   /** Fatia da economia do kit que vira desconto para o cliente, em % (specs/041). */
   kitRepasseClientePercentual: number;
+  /** Ganho a mais por peça no kit, em centavos — `null` = reparte pela porcentagem. */
+  kitGanhoExtraPorPecaCentavos: number | null;
 }
 
 function numero(texto: string | undefined): number {
@@ -108,6 +110,11 @@ export function calcularResultado(
     kitRepasseTexto !== "" && Number.isFinite(kitRepasseBruto) && kitRepasseBruto >= 0 && kitRepasseBruto <= 100
       ? kitRepasseBruto
       : KIT_REPASSE_PADRAO_PERCENTUAL;
+  // Ganho por peça no kit: vazio ou inválido = sem alvo, vale a porcentagem.
+  const ganhoKitTexto = (v.precificacao?.kitGanhoExtraPorPecaReais ?? "").trim();
+  const ganhoKitBruto = numero(ganhoKitTexto);
+  const kitGanhoExtraPorPecaCentavos =
+    ganhoKitTexto !== "" && Number.isFinite(ganhoKitBruto) && ganhoKitBruto >= 0 ? Math.round(ganhoKitBruto * 100) : null;
   const pecasDigitadas = numero(v.pecasPorMes);
   const pecasMes = Math.max(0, Math.floor(Number.isFinite(pecasDigitadas) && pecasDigitadas > 0 ? pecasDigitadas : (producao?.pecasPorMes ?? 0)));
 
@@ -183,5 +190,6 @@ export function calcularResultado(
     },
     precoSiteCentavos,
     kitRepasseClientePercentual,
+    kitGanhoExtraPorPecaCentavos,
   };
 }

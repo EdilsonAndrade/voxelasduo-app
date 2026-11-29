@@ -91,6 +91,12 @@ export interface PrecificacaoCalculadora {
    * lucro por peça fica igual ao do avulso (specs/041).
    */
   kitRepasseClientePercentual?: string;
+  /**
+   * Quanto você quer ganhar a mais em CADA peça do kit, em reais, além do que
+   * ganha no avulso. Preenchido, manda no preço do kit e o repasse em % é
+   * ignorado; vazio = reparte pela porcentagem (specs/041).
+   */
+  kitGanhoExtraPorPecaReais?: string;
 }
 
 export type FormaPagamento = "debito" | "credito" | "pix" | "outra";

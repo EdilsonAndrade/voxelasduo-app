@@ -289,6 +289,10 @@ export interface PrecoKit {
   descontoClienteCentavos: number;
   /** Desconto do cliente em % do preço separado. */
   descontoPercentual: number;
+  /** Quanto o cliente economiza em cada peça levando o kit. */
+  descontoPorPecaCentavos: number;
+  /** `true` = o ganho por peça pedido deixou o kit mais caro que comprar separado. */
+  maisCaroQueSeparado: boolean;
 }
 
 /**
@@ -312,6 +316,13 @@ export function calcularKit(entrada: {
   anuncioPercentual: number;
   impostoPercentual?: number;
   repasseClientePercentual: number;
+  /**
+   * Quanto você quer ganhar a mais, em centavos, em CADA peça do kit (além do
+   * que ganha no avulso). Preenchido, manda na conta e `repasseClientePercentual`
+   * é ignorado: o preço vira o que deixa esse ganho, e todo o resto da economia
+   * vai para o cliente. `null`/ausente = reparte pela porcentagem.
+   */
+  ganhoExtraPorPecaCentavos?: number | null;
 }): PrecoKit {
   const { unidades, custoUnidadeCentavos, embalagemCentavos, custoVendaCentavos } = entrada;
   const { precoAvulsoCentavos, lucroAvulsoCentavos, faixas, anuncioPercentual, impostoPercentual } = entrada;
@@ -327,9 +338,23 @@ export function calcularKit(entrada: {
   });
 
   const economiaCentavos = precoLucroIgualCentavos === null ? 0 : Math.max(0, precoSeparadoCentavos - precoLucroIgualCentavos);
-  const repasse = Math.min(100, Math.max(0, entrada.repasseClientePercentual));
-  const descontoClienteCentavos = Math.round((economiaCentavos * repasse) / 100);
-  const precoCentavos = precoLucroIgualCentavos === null ? null : precoSeparadoCentavos - descontoClienteCentavos;
+
+  // Ganho por peça pedido manda na conta; sem ele, reparte a economia em %.
+  const extra = entrada.ganhoExtraPorPecaCentavos;
+  const porGanho = extra !== null && extra !== undefined && Number.isFinite(extra) && extra >= 0;
+  const precoCentavos = porGanho
+    ? calcularPrecoPorLucro({
+        custoCentavos: custoPedidoCentavos,
+        faixas,
+        lucroAlvoCentavos: (lucroAvulsoCentavos + extra) * unidades,
+        anuncioPercentual,
+        impostoPercentual,
+      })
+    : precoLucroIgualCentavos === null
+      ? null
+      : precoSeparadoCentavos - Math.round((economiaCentavos * Math.min(100, Math.max(0, entrada.repasseClientePercentual))) / 100);
+
+  const descontoClienteCentavos = precoCentavos === null ? 0 : precoSeparadoCentavos - precoCentavos;
 
   return {
     unidades,
@@ -340,6 +365,8 @@ export function calcularKit(entrada: {
     economiaCentavos,
     descontoClienteCentavos,
     descontoPercentual: precoSeparadoCentavos > 0 ? (descontoClienteCentavos / precoSeparadoCentavos) * 100 : 0,
+    descontoPorPecaCentavos: unidades > 0 ? Math.round(descontoClienteCentavos / unidades) : 0,
+    maisCaroQueSeparado: descontoClienteCentavos < 0,
   };
 }
 

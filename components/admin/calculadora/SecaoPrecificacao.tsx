@@ -107,6 +107,19 @@ export default function SecaoPrecificacao({
           dica="Da economia do kit (taxa fixa uma vez + uma embalagem), quanto vira desconto para o cliente. O resto vira lucro a mais seu. 0 = tudo seu · 100 = lucro por peça igual ao avulso. Vazio = 50."
         />
         <Campo
+          id="kitGanhoPeca"
+          rotulo="Ganhar a mais por peça no kit"
+          prefixo="R$"
+          valor={precificacao.kitGanhoExtraPorPecaReais ?? ""}
+          onChange={(v) => alterar({ kitGanhoExtraPorPecaReais: v })}
+          placeholder="Ex: 1,00"
+          dica={
+            (precificacao.kitGanhoExtraPorPecaReais ?? "").trim() === ""
+              ? "Vazio = vale o “Desconto do kit” acima. Preenchido, manda neste: o preço do kit vira o que deixa esse ganho a mais em cada peça, e TODO o resto da economia vira desconto para o cliente. Quanto menor o número, maior a vantagem dele."
+              : "Manda no preço do kit (o “Desconto do kit” acima fica de fora). Confira na tabela de kits quanto o cliente economiza por peça."
+          }
+        />
+        <Campo
           id="imposto"
           rotulo="Imposto"
           unidade="%"

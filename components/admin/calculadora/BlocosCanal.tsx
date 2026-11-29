@@ -217,6 +217,7 @@ function precosKits(r: ResultadoCanal, res: ResultadoCalculadora, tamanhos: numb
       anuncioPercentual: r.anuncioPercentual,
       impostoPercentual: res.impostoPercentual,
       repasseClientePercentual: res.kitRepasseClientePercentual,
+      ganhoExtraPorPecaCentavos: res.kitGanhoExtraPorPecaCentavos,
     })
   );
 }
@@ -401,6 +402,8 @@ export function KitsCanal({
       precoCentavos: r.precoCentavos as number | null,
       precoSeparadoCentavos: r.precoCentavos,
       descontoPercentual: 0,
+      descontoPorPecaCentavos: 0,
+      maisCaroQueSeparado: false,
     },
     ...precosKits(r, res, tamanhos),
   ];
@@ -423,6 +426,8 @@ export function KitsCanal({
         preco,
         precoSeparado: k.precoSeparadoCentavos,
         descontoKitPercentual: k.descontoPercentual,
+        descontoPorPeca: k.descontoPorPecaCentavos,
+        maisCaro: k.maisCaroQueSeparado,
         rotulo: k.unidades === 1 ? "Avulso" : `Kit ${k.unidades}`,
         digitado,
         lucroPedido: lucroEm(preco),
@@ -440,6 +445,7 @@ export function KitsCanal({
   // preço por peça e faria o kit parecer pior do que é.
   const descontoLoja = detalhes[0]?.maximo?.descontoPercentual ?? null;
   const repasse = res.kitRepasseClientePercentual;
+  const ganhoExtra = res.kitGanhoExtraPorPecaCentavos;
 
   /** Lucro por peça do kit contra o do avulso ("+110%") — o que o kit acrescenta ao seu bolso. */
   const contraAvulso = (lucroPeca: number, lucroPecaAvulso: number) => {
@@ -458,9 +464,18 @@ export function KitsCanal({
     <div className={calc.kits}>
       <strong>Avulso ou em kit?</strong>
       <span className={styles.mlLinkAviso}>
-        O kit é um anúncio só: paga a taxa fixa do canal uma vez e usa uma embalagem só. Dessa economia,{" "}
-        <b>{repasse.toFixed(0)}% vira desconto para o cliente</b> e o resto vira lucro a mais para você. Mês = as {res.pecasMes}{" "}
-        peças da produção vendidas desse jeito{verba > 0 ? ", já tirando a verba do bolso" : ""}.
+        O kit é um anúncio só: paga a taxa fixa do canal uma vez e usa uma embalagem só.{" "}
+        {ganhoExtra !== null ? (
+          <>
+            Você quer <b>{reais(ganhoExtra)} a mais de lucro em cada peça</b> do kit; todo o resto da economia vira desconto para o
+            cliente.
+          </>
+        ) : (
+          <>
+            Dessa economia, <b>{repasse.toFixed(0)}% vira desconto para o cliente</b> e o resto vira lucro a mais para você.
+          </>
+        )}{" "}
+        Mês = as {res.pecasMes} peças da produção vendidas desse jeito{verba > 0 ? ", já tirando a verba do bolso" : ""}.
       </span>
 
       <div className={calc.kitOutro}>
@@ -507,13 +522,20 @@ export function KitsCanal({
                     {reais(k.preco)}
                     {k.unidades > 1 && <span className={calc.cadaUm}>{reais(Math.ceil(k.preco / k.unidades))} cada</span>}
                   </td>
-                  <td>
+                  <td className={k.maisCaro ? calc.roasPrejuizo : undefined}>
                     {k.unidades === 1 ? (
                       "—"
+                    ) : k.maisCaro ? (
+                      <>
+                        {reais(-k.descontoPorPeca)} a mais
+                        <span className={calc.cadaUm}>por peça: sem vantagem nenhuma</span>
+                      </>
                     ) : (
                       <>
-                        {k.descontoKitPercentual.toFixed(1)}%
-                        <span className={calc.cadaUm}>{reais(k.precoSeparado - k.preco)} vs separado</span>
+                        <strong>{reais(k.descontoPorPeca)}</strong> por peça
+                        <span className={calc.cadaUm}>
+                          {k.descontoKitPercentual.toFixed(1)}% · {reais(k.precoSeparado - k.preco)} no pedido
+                        </span>
                       </>
                     )}
                   </td>

@@ -234,6 +234,34 @@ describe("calcularKit", () => {
     expect(kit4.kit.descontoPercentual).toBeGreaterThan(kit2.kit.descontoPercentual);
   });
 
+  it("com ganho por peça alvo, todo kit entrega exatamente esse lucro a mais por peça", () => {
+    for (const unidades of [2, 3, 4]) {
+      const k = calcularKit({ ...base, unidades, lucroAvulsoCentavos, repasseClientePercentual: 50, ganhoExtraPorPecaCentavos: 100 });
+      const lucro = detalharVenda({
+        precoCentavos: k.precoCentavos!,
+        faixas: base.faixas,
+        custoCentavos: k.custoPedidoCentavos,
+        anuncioPercentual: 0,
+      }).lucroCentavos;
+      expect(Math.round(lucro / unidades)).toBe(lucroAvulsoCentavos + 100);
+    }
+  });
+
+  it("quanto menor o ganho pedido, mais o cliente economiza por peça", () => {
+    const comum = { ...base, unidades: 4, lucroAvulsoCentavos, repasseClientePercentual: 50 };
+    const caro = calcularKit({ ...comum, ganhoExtraPorPecaCentavos: 200 });
+    const barato = calcularKit({ ...comum, ganhoExtraPorPecaCentavos: 50 });
+    expect(barato.descontoPorPecaCentavos).toBeGreaterThan(caro.descontoPorPecaCentavos);
+    expect(barato.precoCentavos!).toBeLessThan(caro.precoCentavos!);
+    expect(caro.maisCaroQueSeparado).toBe(false);
+  });
+
+  it("ganho exagerado deixa o kit mais caro que comprar separado e avisa", () => {
+    const k = calcularKit({ ...base, unidades: 4, lucroAvulsoCentavos, repasseClientePercentual: 50, ganhoExtraPorPecaCentavos: 5000 });
+    expect(k.maisCaroQueSeparado).toBe(true);
+    expect(k.descontoPorPecaCentavos).toBeLessThan(0);
+  });
+
   it("sem embalagem e sem taxa fixa o kit quase não tem economia (só o arredondamento da comissão)", () => {
     const faixas = faixaUnica(20, 0);
     const lucroAvulso = detalharVenda({ precoCentavos: 1683, faixas, custoCentavos: 450, anuncioPercentual: 0 }).lucroCentavos;
