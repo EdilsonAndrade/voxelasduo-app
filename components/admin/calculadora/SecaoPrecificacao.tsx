@@ -98,6 +98,15 @@ export default function SecaoPrecificacao({
           />
         )}
         <Campo
+          id="kitRepasse"
+          rotulo="Desconto do kit"
+          unidade="% da economia"
+          valor={precificacao.kitRepasseClientePercentual ?? ""}
+          onChange={(v) => alterar({ kitRepasseClientePercentual: v })}
+          placeholder="50"
+          dica="Da economia do kit (taxa fixa uma vez + uma embalagem), quanto vira desconto para o cliente. O resto vira lucro a mais seu. 0 = tudo seu · 100 = lucro por peça igual ao avulso. Vazio = 50."
+        />
+        <Campo
           id="imposto"
           rotulo="Imposto"
           unidade="%"

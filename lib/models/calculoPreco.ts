@@ -84,6 +84,13 @@ export interface PrecificacaoCalculadora {
    * do preço — vazio/ausente = mínimo da loja (configuração global).
    */
   pisoDescontoPercentual?: string;
+  /**
+   * Fatia da economia do kit (taxa fixa uma vez + embalagem compartilhada) que
+   * vira desconto para o cliente, em % — o resto vira lucro a mais. Vazio ou
+   * ausente = 50%. 0 = o cliente paga o mesmo de comprar separado; 100 = o seu
+   * lucro por peça fica igual ao do avulso (specs/041).
+   */
+  kitRepasseClientePercentual?: string;
 }
 
 export type FormaPagamento = "debito" | "credito" | "pix" | "outra";

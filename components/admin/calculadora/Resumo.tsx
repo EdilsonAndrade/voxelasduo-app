@@ -25,6 +25,25 @@ const CAMADAS: Array<{ chave: keyof CustoUnidade; rotulo: string; cor: string }>
   { chave: "outrosCentavos", rotulo: "Outros", cor: "var(--texto-soft)" },
 ];
 
+/** O que cada parada do dinheiro significa em miúdos, para quem não fez a conta. */
+const EXPLICACAO_CAMADA: Partial<Record<keyof CustoUnidade, string>> = {
+  materialCentavos: "Filamento que você vai recomprar para imprimir de novo.",
+  energiaCentavos: "Luz que a impressora gastou nessas horas.",
+  desgasteCentavos: "Guardado para bico, correia, manutenção e a próxima impressora.",
+  falhaCentavos: "Reserva para as peças que falham e vão para o lixo.",
+  embalagemCentavos: "Caixa, saco, etiqueta e fita de cada pedido.",
+  acabamentoCentavos: "Lixa, cola, tinta e o que entra depois da impressão.",
+  maoDeObraCentavos: "Pagamento de quem monta e embala — o trabalho já está aqui dentro.",
+  outrosCentavos: "Outros custos por peça que você cadastrou.",
+};
+
+/** Uma parada do dinheiro entre o depósito do canal e o que sobra, por peça. */
+interface LinhaDestino {
+  rotulo: string;
+  explicacao: string;
+  centavosPorPeca: number;
+}
+
 /** Lucro do dia e do mês vendendo tudo num mesmo preço (com desconto máximo ou cheio). */
 function FaixaPotencial({
   titulo,
@@ -35,6 +54,7 @@ function FaixaPotencial({
   pecasMes,
   verbaCentavos,
   apoioDia,
+  destino,
 }: {
   titulo: string;
   lucroPeca: number;
@@ -45,6 +65,8 @@ function FaixaPotencial({
   pecasMes: number;
   verbaCentavos: number;
   apoioDia: string;
+  /** Tudo o que sai do depósito, por peça, neste preço — para o detalhe "para onde vai o dinheiro". */
+  destino: LinhaDestino[];
 }) {
   const mes = lucroPeca * pecasMes - verbaCentavos;
   // Recebido → lucro: o que sai do depósito é custo da peça, anúncio, imposto (e a verba no mês).
@@ -77,6 +99,58 @@ function FaixaPotencial({
           </div>
         )}
       </div>
+      {recebidoPeca !== null && pecasMes > 0 && (
+        <details className={calc.destino}>
+          <summary>Para onde vai esse dinheiro no mês (não é tudo seu)</summary>
+          <ul>
+            <li className={calc.destinoEntrada}>
+              <span>
+                {rotuloRecebido}
+                <small>É o que cai na conta ao sacar — já sem a comissão e as taxas do canal.</small>
+              </span>
+              <strong>{reais(recebidoPeca * pecasMes)}</strong>
+            </li>
+            {destino
+              .filter((d) => d.centavosPorPeca > 0)
+              .map((d) => {
+                const total = d.centavosPorPeca * pecasMes;
+                return (
+                  <li key={d.rotulo}>
+                    <span>
+                      − {d.rotulo}
+                      <small>{d.explicacao}</small>
+                    </span>
+                    <em>{Math.round((total / (recebidoPeca * pecasMes || 1)) * 100)}%</em>
+                    <strong>{reais(total)}</strong>
+                  </li>
+                );
+              })}
+            {verbaCentavos > 0 && (
+              <li>
+                <span>
+                  − Verba de anúncio do mês
+                  <small>Você recarrega o saldo de Ads do próprio bolso.</small>
+                </span>
+                <em>{Math.round((verbaCentavos / (recebidoPeca * pecasMes || 1)) * 100)}%</em>
+                <strong>{reais(verbaCentavos)}</strong>
+              </li>
+            )}
+            <li className={mes < 0 ? calc.destinoPrejuizo : calc.destinoSobra}>
+              <span>
+                = Sobra: o lucro de verdade
+                <small>Só isto é dinheiro novo. O resto é reposição: já estava comprometido antes da venda.</small>
+              </span>
+              <em>{Math.round((mes / (recebidoPeca * pecasMes || 1)) * 100)}%</em>
+              <strong>{reais(mes)}</strong>
+            </li>
+          </ul>
+          <small className={calc.destinoNota}>
+            Se você dividir o que sacou por percentuais fixos (material, máquina, salário), compare com esta lista: material,
+            energia, desgaste e embalagem são o que a próxima produção vai consumir mesmo. Tirar da sobra é tirar do lucro; tirar
+            além dela é comer a reposição e faltar filamento depois.
+          </small>
+        </details>
+      )}
     </div>
   );
 }
@@ -239,6 +313,26 @@ export default function Resumo({
         ? null
         : r.repasseCentavos - (r.precoCentavos - precoCentavos) + (taxaEm(r.precoCentavos) - taxaEm(precoCentavos));
     const rotuloRecebido = aba === "direta" ? "Recebe" : `Recebe da ${NOME_CANAL[aba]}`;
+    // Tudo o que sai do depósito num preço: as camadas do custo da peça, imposto, anúncio embutido e frete grátis.
+    const destinoEm = (precoCentavos: number): LinhaDestino[] => {
+      const v = detalharVenda({
+        precoCentavos,
+        faixas: r.canal.faixas,
+        custoCentavos: r.custoPedidoCentavos,
+        anuncioPercentual: r.anuncioPercentual,
+        impostoPercentual: res.impostoPercentual,
+      });
+      return [
+        ...CAMADAS.map((c) => ({
+          rotulo: c.rotulo,
+          explicacao: EXPLICACAO_CAMADA[c.chave] ?? "",
+          centavosPorPeca: res.custo![c.chave] as number,
+        })),
+        { rotulo: "Imposto", explicacao: "Sai depois, no imposto da nota — não vem descontado do depósito.", centavosPorPeca: v.impostoCentavos },
+        { rotulo: "Anúncio (Ads)", explicacao: "Embutido no preço: o comprador paga, mas o dinheiro vai para a plataforma.", centavosPorPeca: v.anuncioCentavos },
+        { rotulo: "Frete grátis", explicacao: "Envio que você paga por pedido.", centavosPorPeca: r.canal.freteCentavos },
+      ];
+    };
     const apoioDia = res.producao
       ? res.producao.mesasPorDia > 0
         ? `${res.producao.mesasPorDia} mesas/dia`
@@ -335,6 +429,7 @@ export default function Resumo({
                 pecasMes={res.pecasMes}
                 verbaCentavos={verbaCanal}
                 apoioDia={apoioDia}
+                destino={destinoEm(maximo!.precoFinalCentavos)}
               />
             )}
             <FaixaPotencial
@@ -346,6 +441,7 @@ export default function Resumo({
               pecasMes={res.pecasMes}
               verbaCentavos={verbaCanal}
               apoioDia={apoioDia}
+              destino={destinoEm(r.precoCentavos)}
             />
             {comDesconto && (
               <small>O ganho real fica entre os dois, conforme quantas vendas saem com desconto.</small>

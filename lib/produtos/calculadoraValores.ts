@@ -39,6 +39,7 @@ export const PRECIFICACAO_PADRAO: PrecificacaoCalculadora = {
   promocaoAtiva: false,
   promocaoPercentual: "",
   pisoDescontoPercentual: "",
+  kitRepasseClientePercentual: "50",
 };
 
 export const VENDA_DIRETA_PADRAO: VendaDiretaCalculadora = {

@@ -4,8 +4,8 @@ import styles from "../admin.module.css";
 import calc from "../calculadoraRapida.module.css";
 import type { AnuncioCalculadoraValores } from "@/lib/models/calculoPreco";
 import {
-  calcularCustoKit,
   calcularCustoMaximo,
+  calcularKit,
   calcularLimiteAnuncio,
   calcularPrecoPorMargem,
   calcularRetornoVerba,
@@ -190,25 +190,27 @@ export function AnuncioCanal({
   return null;
 }
 
+/**
+ * Kits 2/3/4 com a economia repartida (specs/041): o kit paga a taxa fixa uma
+ * vez e usa uma embalagem só, e essa economia é dividida entre desconto para o
+ * cliente e lucro a mais para você — nunca menos lucro por peça que o avulso.
+ */
 function precosKits(r: ResultadoCanal, res: ResultadoCalculadora) {
   const custo = res.custo!;
-  return [2, 3, 4].map((unidades) => {
-    const custoPedido = calcularCustoKit(custo.totalCentavos, custo.embalagemCentavos, unidades) + r.canal.custoVendaCentavos;
-    return {
+  return [2, 3, 4].map((unidades) =>
+    calcularKit({
       unidades,
-      custoPedido,
-      preco:
-        res.margemPercentual !== null
-          ? calcularPrecoPorMargem({
-              custoCentavos: custoPedido,
-              faixas: r.canal.faixas,
-              margemPrecoPercentual: res.margemPercentual,
-              anuncioPercentual: r.anuncioPercentual,
-              impostoPercentual: res.impostoPercentual,
-            })
-          : null,
-    };
-  });
+      custoUnidadeCentavos: custo.totalCentavos,
+      embalagemCentavos: custo.embalagemCentavos,
+      custoVendaCentavos: r.canal.custoVendaCentavos,
+      precoAvulsoCentavos: r.precoCentavos ?? 0,
+      lucroAvulsoCentavos: r.venda?.lucroCentavos ?? 0,
+      faixas: r.canal.faixas,
+      anuncioPercentual: r.anuncioPercentual,
+      impostoPercentual: res.impostoPercentual,
+      repasseClientePercentual: res.kitRepasseClientePercentual,
+    })
+  );
 }
 
 /** Contra o concorrente: comparativo pagando o ROAS, lucro no preço dele, custo máximo e kit que bate. */
@@ -244,7 +246,7 @@ export function ConcorrenteCanal({
     custoCentavos: custo,
     margemMinimaPrecoPercentual: margem,
   });
-  const kitQueBate = precosKits(r, res).find((k) => k.preco !== null && Math.ceil(k.preco / k.unidades) <= precoConcorrenteCentavos);
+  const kitQueBate = precosKits(r, res).find((k) => k.precoCentavos !== null && Math.ceil(k.precoCentavos / k.unidades) <= precoConcorrenteCentavos);
 
   return (
     <div className={calc.concorrente}>
@@ -343,7 +345,7 @@ export function ConcorrenteCanal({
       {r.precoCentavos !== null && r.precoCentavos > precoConcorrenteCentavos && (
         <span className={kitQueBate ? calc.semaforoVerde : calc.semaforoAmarelo}>
           {kitQueBate
-            ? `Kit com ${kitQueBate.unidades} sai ${reais(Math.ceil(kitQueBate.preco! / kitQueBate.unidades))} cada, com seus ${margem}% — mais barato que ele por unidade.`
+            ? `Kit com ${kitQueBate.unidades} sai ${reais(Math.ceil(kitQueBate.precoCentavos! / kitQueBate.unidades))} cada — mais barato que ele por unidade.`
             : "Nem em kit fica mais barato que ele por unidade. Concorra com qualidade, fotos e cores, não com preço."}
         </span>
       )}
@@ -351,7 +353,7 @@ export function ConcorrenteCanal({
   );
 }
 
-/** Avulso no preço praticado e kits 2/3/4 pela margem, com bruto e líquido no mês — a preço cheio e no desconto máximo. */
+/** Avulso e kits 2/3/4 com a economia repartida, a preço cheio e no desconto máximo. */
 export function KitsCanal({
   r,
   res,
@@ -369,34 +371,68 @@ export function KitsCanal({
   /** Cupom de loja do canal (só Shopee) — entra no preço pago em todas as linhas. */
   cupomLoja: CupomLoja | null;
 }) {
-  if (!res.custo || r.precoCentavos === null) return null;
+  if (!res.custo || r.precoCentavos === null || !r.venda) return null;
   const verba = anuncio.modo === "bolso" && r.canal.canal !== "direta" ? verbaCentavos : 0;
-  const linhas = [{ unidades: 1, custoPedido: r.custoPedidoCentavos, preco: r.precoCentavos as number | null }, ...precosKits(r, res)];
+  const lucroAvulsoPeca = r.venda.lucroCentavos;
+  const linhas = [
+    {
+      unidades: 1,
+      custoPedidoCentavos: r.custoPedidoCentavos,
+      precoCentavos: r.precoCentavos as number | null,
+      precoSeparadoCentavos: r.precoCentavos,
+      descontoPercentual: 0,
+    },
+    ...precosKits(r, res),
+  ];
 
   // Cada kit é um anúncio com custo próprio, então tem o seu próprio desconto máximo até o piso.
   const detalhes = linhas.flatMap((k) => {
-    if (k.preco === null) return [];
-    const base = { faixas: r.canal.faixas, custoCentavos: k.custoPedido, anuncioPercentual: r.anuncioPercentual, impostoPercentual: res.impostoPercentual };
+    if (k.precoCentavos === null) return [];
+    const preco = k.precoCentavos;
+    const base = {
+      faixas: r.canal.faixas,
+      custoCentavos: k.custoPedidoCentavos,
+      anuncioPercentual: r.anuncioPercentual,
+      impostoPercentual: res.impostoPercentual,
+    };
     const lucroEm = (precoCentavos: number) => detalharVenda({ ...base, precoCentavos }).lucroCentavos;
-    const maximo = descontoMaximoNoPiso(calcularVerbaDesconto({ precoCentavos: k.preco, pisoPercentual, cupomLoja, lucroEm }), lucroEm);
+    const maximo = descontoMaximoNoPiso(calcularVerbaDesconto({ precoCentavos: preco, pisoPercentual, cupomLoja, lucroEm }), lucroEm);
     return [
       {
         unidades: k.unidades,
-        preco: k.preco,
+        preco,
+        precoSeparado: k.precoSeparadoCentavos,
+        descontoKitPercentual: k.descontoPercentual,
         rotulo: k.unidades === 1 ? "Avulso" : `Kit ${k.unidades}`,
-        lucroPedido: lucroEm(k.preco),
+        lucroPedido: lucroEm(preco),
         pedidosMes: Math.floor(res.pecasMes / k.unidades),
         maximo,
       },
     ];
   });
   const temDesconto = detalhes.some((d) => d.maximo !== null && d.maximo.precoFinalCentavos < d.preco);
+  const repasse = res.kitRepasseClientePercentual;
+
+  /** Lucro por peça do kit contra o do avulso ("+38%") — o que o kit acrescenta ao seu bolso. */
+  const contraAvulso = (lucroPeca: number, lucroPecaAvulso: number) => {
+    if (lucroPecaAvulso <= 0) return null;
+    const variacao = Math.round(((lucroPeca - lucroPecaAvulso) / lucroPecaAvulso) * 100);
+    if (variacao === 0) return <span className={calc.cadaUm}>igual ao avulso</span>;
+    return (
+      <span className={variacao > 0 ? calc.kitGanho : calc.kitPerda}>
+        {variacao > 0 ? "+" : ""}
+        {variacao}% vs avulso
+      </span>
+    );
+  };
 
   return (
     <div className={calc.kits}>
-      <strong>Avulso ou em kit? (kit usa uma embalagem só)</strong>
+      <strong>Avulso ou em kit?</strong>
       <span className={styles.mlLinkAviso}>
-        Mês = as {res.pecasMes} peças da produção vendidas desse jeito{verba > 0 ? ", já tirando a verba do bolso" : ""}.
+        O kit é um anúncio só: paga a taxa fixa do canal uma vez e usa uma embalagem só. Dessa economia,{" "}
+        <b>{repasse.toFixed(0)}% vira desconto para o cliente</b> e o resto vira lucro a mais para você — por isso o kit rende mais
+        por peça. Mês = as {res.pecasMes} peças da produção vendidas desse jeito{verba > 0 ? ", já tirando a verba do bolso" : ""}.
       </span>
       <div className={calc.tabelaKitsRolagem}>
         <table className={calc.tabelaKits}>
@@ -404,6 +440,7 @@ export function KitsCanal({
             <tr>
               <th scope="col">Venda</th>
               <th scope="col">Preço</th>
+              <th scope="col">Cliente economiza</th>
               <th scope="col">Lucro / pedido</th>
               <th scope="col">Lucro / peça</th>
               <th scope="col">Bruto no mês</th>
@@ -413,6 +450,7 @@ export function KitsCanal({
           <tbody>
             {detalhes.map((k) => {
               const liquidoMes = k.lucroPedido * k.pedidosMes - verba;
+              const lucroPeca = Math.round(k.lucroPedido / k.unidades);
               return (
                 <tr key={k.unidades}>
                   <th scope="row">{k.rotulo}</th>
@@ -420,8 +458,21 @@ export function KitsCanal({
                     {reais(k.preco)}
                     {k.unidades > 1 && <span className={calc.cadaUm}>{reais(Math.ceil(k.preco / k.unidades))} cada</span>}
                   </td>
+                  <td>
+                    {k.unidades === 1 ? (
+                      "—"
+                    ) : (
+                      <>
+                        {k.descontoKitPercentual.toFixed(1)}%
+                        <span className={calc.cadaUm}>{reais(k.precoSeparado - k.preco)} vs separado</span>
+                      </>
+                    )}
+                  </td>
                   <td>{reais(k.lucroPedido)}</td>
-                  <td>{reais(Math.round(k.lucroPedido / k.unidades))}</td>
+                  <td>
+                    {reais(lucroPeca)}
+                    {k.unidades > 1 && contraAvulso(lucroPeca, lucroAvulsoPeca)}
+                  </td>
                   <td>{reais(k.preco * k.pedidosMes)}</td>
                   <td className={liquidoMes < 0 ? calc.roasPrejuizo : undefined}>
                     <strong>{reais(liquidoMes)}</strong>
@@ -437,7 +488,8 @@ export function KitsCanal({
         <div className={calc.kitsDesconto}>
           <strong>O mesmo, no desconto máximo (até o piso de {pisoPercentual.toFixed(0)}%)</strong>
           <span className={styles.mlLinkAviso}>
-            Cada anúncio tem o seu desconto máximo{cupomLoja ? ", já somado o cupom de loja" : ""}. É o pior caso: tudo vendido em promoção.
+            Cada anúncio tem o seu desconto máximo{cupomLoja ? ", já somado o cupom de loja" : ""}. É o pior caso: tudo vendido em
+            promoção.
           </span>
           <div className={calc.tabelaKitsRolagem}>
             <table className={calc.tabelaKits}>
@@ -467,6 +519,9 @@ export function KitsCanal({
                   const pago = k.maximo.precoFinalCentavos;
                   const lucroPedido = k.maximo.lucroCentavos;
                   const liquidoMes = lucroPedido * k.pedidosMes - verba;
+                  const lucroPeca = Math.round(lucroPedido / k.unidades);
+                  const avulsoMaximo = detalhes[0]?.maximo;
+                  const lucroPecaAvulso = avulsoMaximo ? Math.round(avulsoMaximo.lucroCentavos / detalhes[0].unidades) : 0;
                   return (
                     <tr key={k.unidades}>
                       <th scope="row">{k.rotulo}</th>
@@ -479,7 +534,10 @@ export function KitsCanal({
                         <span className={calc.cadaUm}>de {reais(k.preco)}</span>
                       </td>
                       <td>{reais(lucroPedido)}</td>
-                      <td>{reais(Math.round(lucroPedido / k.unidades))}</td>
+                      <td>
+                        {reais(lucroPeca)}
+                        {k.unidades > 1 && contraAvulso(lucroPeca, lucroPecaAvulso)}
+                      </td>
                       <td>{reais(pago * k.pedidosMes)}</td>
                       <td className={liquidoMes < 0 ? calc.roasPrejuizo : undefined}>
                         <strong>{reais(liquidoMes)}</strong>

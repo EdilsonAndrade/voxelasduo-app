@@ -2,6 +2,7 @@ import type { CalculadoraValoresV2 } from "@/lib/models/calculoPreco";
 import {
   calcularLimiteAnuncio,
   calcularPrecoPorMargem,
+  KIT_REPASSE_PADRAO_PERCENTUAL,
   calcularProducaoMensal,
   detalharVenda,
   faixaUnica,
@@ -55,6 +56,8 @@ export interface ResultadoCalculadora {
   canais: Record<CanalVenda, ResultadoCanal | null>;
   /** Preço do site próprio (produto rascunho): margem mínima, taxa do site, sem anúncio. */
   precoSiteCentavos: number | null;
+  /** Fatia da economia do kit que vira desconto para o cliente, em % (specs/041). */
+  kitRepasseClientePercentual: number;
 }
 
 function numero(texto: string | undefined): number {
@@ -98,6 +101,13 @@ export function calcularResultado(
     horasPorDia: numero(v.producao.horasPorDia),
     diasPorMes: numero(v.producao.diasPorMes),
   });
+  // Vazio ou fora de 0–100 = o padrão (metade da economia para o cliente).
+  const kitRepasseTexto = (v.precificacao?.kitRepasseClientePercentual ?? "").trim();
+  const kitRepasseBruto = numero(kitRepasseTexto);
+  const kitRepasseClientePercentual =
+    kitRepasseTexto !== "" && Number.isFinite(kitRepasseBruto) && kitRepasseBruto >= 0 && kitRepasseBruto <= 100
+      ? kitRepasseBruto
+      : KIT_REPASSE_PADRAO_PERCENTUAL;
   const pecasDigitadas = numero(v.pecasPorMes);
   const pecasMes = Math.max(0, Math.floor(Number.isFinite(pecasDigitadas) && pecasDigitadas > 0 ? pecasDigitadas : (producao?.pecasPorMes ?? 0)));
 
@@ -172,5 +182,6 @@ export function calcularResultado(
       mercadoLivre: resultadoCanal("mercadoLivre"),
     },
     precoSiteCentavos,
+    kitRepasseClientePercentual,
   };
 }

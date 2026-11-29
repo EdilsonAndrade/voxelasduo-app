@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   calcularCustoKit,
   calcularCustoMaximo,
+  calcularKit,
+  calcularPrecoPorLucro,
   compararComConcorrente,
   FAIXAS_SHOPEE_2026,
   calcularLimiteAnuncio,
@@ -155,6 +157,96 @@ describe("concorrente e kit", () => {
 
   it("kit de 3 soma as peças com uma embalagem só", () => {
     expect(calcularCustoKit(767, 250, 3)).toBe(1801);
+  });
+});
+
+describe("calcularPrecoPorLucro", () => {
+  it("devolve o preço que deixa exatamente o lucro pedido em reais", () => {
+    const faixas = faixaUnica(20, 400);
+    const preco = calcularPrecoPorLucro({ custoCentavos: 450, faixas, lucroAlvoCentavos: 496, anuncioPercentual: 0 });
+    expect(preco).not.toBeNull();
+    const lucro = detalharVenda({ precoCentavos: preco!, faixas, custoCentavos: 450, anuncioPercentual: 0 }).lucroCentavos;
+    expect(lucro).toBeGreaterThanOrEqual(496);
+    expect(lucro).toBeLessThanOrEqual(497);
+  });
+
+  it("sobe de faixa quando o preço passa do teto da primeira", () => {
+    const faixas = [
+      { ateCentavos: 1000, percentual: 10, fixaCentavos: 0 },
+      { ateCentavos: null, percentual: 20, fixaCentavos: 0 },
+    ];
+    const preco = calcularPrecoPorLucro({ custoCentavos: 1000, faixas, lucroAlvoCentavos: 1000, anuncioPercentual: 0 });
+    expect(preco).toBe(2500);
+  });
+});
+
+describe("calcularKit", () => {
+  const base = {
+    custoUnidadeCentavos: 450,
+    embalagemCentavos: 80,
+    custoVendaCentavos: 0,
+    precoAvulsoCentavos: 1683,
+    faixas: faixaUnica(20, 400),
+    anuncioPercentual: 0,
+  };
+  const lucroAvulsoCentavos = detalharVenda({
+    precoCentavos: base.precoAvulsoCentavos,
+    faixas: base.faixas,
+    custoCentavos: base.custoUnidadeCentavos,
+    anuncioPercentual: 0,
+  }).lucroCentavos;
+
+  const lucroPorPeca = (unidades: number, repasseClientePercentual: number) => {
+    const k = calcularKit({ ...base, unidades, lucroAvulsoCentavos, repasseClientePercentual });
+    const lucro = detalharVenda({
+      precoCentavos: k.precoCentavos!,
+      faixas: base.faixas,
+      custoCentavos: k.custoPedidoCentavos,
+      anuncioPercentual: 0,
+    }).lucroCentavos;
+    return { kit: k, lucroPeca: Math.round(lucro / unidades) };
+  };
+
+  it("com 100% de repasse o lucro por peça fica igual ao do avulso e o cliente leva todo o desconto", () => {
+    const { kit, lucroPeca } = lucroPorPeca(4, 100);
+    expect(lucroPeca).toBe(lucroAvulsoCentavos);
+    expect(kit.precoCentavos).toBe(kit.precoLucroIgualCentavos);
+    expect(kit.descontoPercentual).toBeGreaterThan(0);
+  });
+
+  it("com 0% de repasse o cliente paga o mesmo de comprar separado e a economia toda vira lucro", () => {
+    const { kit, lucroPeca } = lucroPorPeca(4, 0);
+    expect(kit.precoCentavos).toBe(kit.precoSeparadoCentavos);
+    expect(kit.descontoPercentual).toBe(0);
+    expect(lucroPeca).toBeGreaterThan(lucroAvulsoCentavos);
+  });
+
+  it("com 50% o cliente paga menos por peça e você ganha mais por peça que no avulso", () => {
+    const { kit, lucroPeca } = lucroPorPeca(4, 50);
+    expect(kit.precoCentavos! / 4).toBeLessThan(base.precoAvulsoCentavos);
+    expect(lucroPeca).toBeGreaterThan(lucroAvulsoCentavos);
+  });
+
+  it("quanto maior o kit, maior o lucro por peça e maior o desconto do cliente", () => {
+    const kit2 = lucroPorPeca(2, 50);
+    const kit4 = lucroPorPeca(4, 50);
+    expect(kit4.lucroPeca).toBeGreaterThan(kit2.lucroPeca);
+    expect(kit4.kit.descontoPercentual).toBeGreaterThan(kit2.kit.descontoPercentual);
+  });
+
+  it("sem embalagem e sem taxa fixa o kit quase não tem economia (só o arredondamento da comissão)", () => {
+    const faixas = faixaUnica(20, 0);
+    const lucroAvulso = detalharVenda({ precoCentavos: 1683, faixas, custoCentavos: 450, anuncioPercentual: 0 }).lucroCentavos;
+    const kit = calcularKit({
+      ...base,
+      faixas,
+      embalagemCentavos: 0,
+      unidades: 3,
+      lucroAvulsoCentavos: lucroAvulso,
+      repasseClientePercentual: 50,
+    });
+    expect(kit.economiaCentavos).toBeLessThanOrEqual(2);
+    expect(kit.descontoPercentual).toBeLessThan(0.1);
   });
 });
 

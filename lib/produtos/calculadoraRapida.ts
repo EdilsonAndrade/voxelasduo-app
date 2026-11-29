@@ -241,6 +241,108 @@ export function calcularCustoKit(custoUnidadeCentavos: number, embalagemCentavos
   return custoUnidadeCentavos * unidades - embalagemCentavos * (unidades - 1);
 }
 
+/**
+ * Menor preço que deixa exatamente `lucroAlvoCentavos` de lucro em reais
+ * depois de custo, taxa da faixa, anúncio e imposto:
+ * `(custo + fixa + lucro) / (1 − taxa% − anúncio% − imposto%)`. Mesma varredura
+ * de faixas de `calcularPrecoPorMargem`. `null` = não existe preço possível.
+ */
+export function calcularPrecoPorLucro(entrada: {
+  custoCentavos: number;
+  faixas: FaixaTaxa[];
+  lucroAlvoCentavos: number;
+  anuncioPercentual: number;
+  impostoPercentual?: number;
+}): number | null {
+  const { custoCentavos, faixas, lucroAlvoCentavos, anuncioPercentual, impostoPercentual = 0 } = entrada;
+  let pisoCentavos = 0;
+
+  for (const faixa of faixas) {
+    const divisor = 1 - (faixa.percentual + anuncioPercentual + impostoPercentual) / 100;
+    if (divisor > 0) {
+      const preco = Math.max(Math.ceil((custoCentavos + faixa.fixaCentavos + lucroAlvoCentavos) / divisor), pisoCentavos);
+      if (faixa.ateCentavos === null || preco <= faixa.ateCentavos) return preco;
+    }
+    if (faixa.ateCentavos === null) return null;
+    pisoCentavos = faixa.ateCentavos + 1;
+  }
+  return null;
+}
+
+/** Fatia padrão da economia do kit que vira desconto para o cliente (a outra metade é lucro seu). */
+export const KIT_REPASSE_PADRAO_PERCENTUAL = 50;
+
+/** Um kit de `unidades` peças: quanto economiza, quanto disso vai para o cliente e o preço que sai. */
+export interface PrecoKit {
+  unidades: number;
+  /** Peças somadas com uma embalagem só, mais o custo por pedido do canal. */
+  custoPedidoCentavos: number;
+  /** `unidades` × preço do avulso: o que o cliente pagaria comprando separado. */
+  precoSeparadoCentavos: number;
+  /** Preço em que o kit rende o mesmo lucro em R$ por peça do avulso — toda a economia vira desconto. */
+  precoLucroIgualCentavos: number | null;
+  /** Preço praticado, com a economia repartida. `null` = não existe preço possível. */
+  precoCentavos: number | null;
+  /** Economia do kit, em reais de preço: taxa fixa cobrada uma vez + embalagens que deixam de existir. */
+  economiaCentavos: number;
+  /** Parte da economia que virou desconto para o cliente. */
+  descontoClienteCentavos: number;
+  /** Desconto do cliente em % do preço separado. */
+  descontoPercentual: number;
+}
+
+/**
+ * Preço de um kit repartindo a economia (specs/041). Um kit é um anúncio só:
+ * paga a taxa fixa do canal uma vez e usa uma embalagem só. Precificar o kit
+ * pela mesma margem % do avulso entrega essa economia inteira ao cliente e
+ * derruba o seu lucro por peça — por isso a economia é dividida:
+ * `repasseClientePercentual` dela vira desconto e o resto vira lucro a mais.
+ * Com 0% o cliente paga o mesmo de comprar separado; com 100% o seu lucro por
+ * peça fica igual ao do avulso (nunca menor).
+ */
+export function calcularKit(entrada: {
+  unidades: number;
+  custoUnidadeCentavos: number;
+  embalagemCentavos: number;
+  /** Custo por pedido do canal (frete grátis da venda direta, cupom próprio da Shopee). */
+  custoVendaCentavos: number;
+  precoAvulsoCentavos: number;
+  lucroAvulsoCentavos: number;
+  faixas: FaixaTaxa[];
+  anuncioPercentual: number;
+  impostoPercentual?: number;
+  repasseClientePercentual: number;
+}): PrecoKit {
+  const { unidades, custoUnidadeCentavos, embalagemCentavos, custoVendaCentavos } = entrada;
+  const { precoAvulsoCentavos, lucroAvulsoCentavos, faixas, anuncioPercentual, impostoPercentual } = entrada;
+
+  const custoPedidoCentavos = calcularCustoKit(custoUnidadeCentavos, embalagemCentavos, unidades) + custoVendaCentavos;
+  const precoSeparadoCentavos = precoAvulsoCentavos * unidades;
+  const precoLucroIgualCentavos = calcularPrecoPorLucro({
+    custoCentavos: custoPedidoCentavos,
+    faixas,
+    lucroAlvoCentavos: lucroAvulsoCentavos * unidades,
+    anuncioPercentual,
+    impostoPercentual,
+  });
+
+  const economiaCentavos = precoLucroIgualCentavos === null ? 0 : Math.max(0, precoSeparadoCentavos - precoLucroIgualCentavos);
+  const repasse = Math.min(100, Math.max(0, entrada.repasseClientePercentual));
+  const descontoClienteCentavos = Math.round((economiaCentavos * repasse) / 100);
+  const precoCentavos = precoLucroIgualCentavos === null ? null : precoSeparadoCentavos - descontoClienteCentavos;
+
+  return {
+    unidades,
+    custoPedidoCentavos,
+    precoSeparadoCentavos,
+    precoLucroIgualCentavos,
+    precoCentavos,
+    economiaCentavos,
+    descontoClienteCentavos,
+    descontoPercentual: precoSeparadoCentavos > 0 ? (descontoClienteCentavos / precoSeparadoCentavos) * 100 : 0,
+  };
+}
+
 /** Nosso preço contra o de um concorrente, sempre pagando o anúncio na meta de ROAS. */
 export interface ComparacaoConcorrente {
   /** Nosso preço com a margem desejada e o anúncio embutido — `null` = impossível. */

@@ -319,6 +319,22 @@
   color: var(--texto-soft);
 }
 
+/* Lucro por peça do kit contra o do avulso (specs/041). */
+.kitGanho,
+.kitPerda {
+  display: block;
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+.kitGanho {
+  color: #2f8f52;
+}
+
+.kitPerda {
+  color: #c23a3a;
+}
+
 /* Segundo quadro dos kits: os mesmos números no desconto máximo (specs/041). */
 .kitsDesconto {
   display: flex;
@@ -1347,6 +1363,102 @@
 
 .potencial small {
   font-size: 0.72rem;
+  color: var(--texto-soft);
+}
+
+/* "Para onde vai o dinheiro": do depósito do canal até a sobra, linha a linha (specs/041). */
+.destino {
+  margin-top: 0.3rem;
+  padding: 0.5rem 0.7rem;
+  border-radius: 10px;
+  background: var(--surface);
+  font-variant-numeric: tabular-nums;
+}
+
+.destino > summary {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--roxo);
+  cursor: pointer;
+}
+
+.destino ul {
+  list-style: none;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.destino li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: baseline;
+  gap: 0.2rem 0.5rem;
+  padding: 0.25rem 0;
+  border-bottom: 1px solid var(--surface-line);
+  font-size: 0.78rem;
+}
+
+.destino li > span {
+  display: flex;
+  flex-direction: column;
+}
+
+.destino li > span > small {
+  font-size: 0.68rem;
+  color: var(--texto-soft);
+}
+
+.destino li > em {
+  font-style: normal;
+  font-size: 0.7rem;
+  color: var(--texto-soft);
+}
+
+.destino li > strong {
+  font-family: inherit;
+  font-size: 0.82rem;
+  color: var(--preto);
+  white-space: nowrap;
+}
+
+.destinoEntrada {
+  border-bottom-width: 2px;
+}
+
+.destinoEntrada > strong,
+.destinoSobra > strong {
+  font-family: var(--font-display) !important;
+  font-size: 1rem !important;
+}
+
+.destinoEntrada > strong {
+  color: color-mix(in srgb, var(--turquesa) 45%, var(--preto)) !important;
+}
+
+.destinoSobra,
+.destinoPrejuizo {
+  border-top: 2px solid var(--surface-line);
+  border-bottom: none;
+  margin-top: 0.2rem;
+  padding-top: 0.4rem;
+}
+
+.destinoSobra > strong {
+  color: #2f8f52 !important;
+}
+
+.destinoPrejuizo > strong {
+  color: #c23a3a !important;
+  font-family: var(--font-display) !important;
+  font-size: 1rem !important;
+}
+
+.destinoNota {
+  display: block;
+  margin-top: 0.5rem;
+  font-size: 0.7rem;
   color: var(--texto-soft);
 }
 
