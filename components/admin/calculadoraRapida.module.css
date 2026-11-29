@@ -319,6 +319,23 @@
   color: var(--texto-soft);
 }
 
+/* Aviso do degrau de faixa: o kit passou do teto e piorou por peça (specs/041). */
+.avisoDegrau {
+  display: block;
+  margin-top: 0.5rem;
+  padding: 0.5rem 0.7rem;
+  border-left: 3px solid var(--laranja);
+  border-radius: 0 8px 8px 0;
+  background: color-mix(in srgb, var(--laranja) 10%, transparent);
+  font-size: 0.78rem;
+  line-height: 1.45;
+}
+
+.avisoDegrau strong {
+  display: block;
+  margin-bottom: 0.15rem;
+}
+
 /* Copiar o valor da célula para colar no painel do canal (specs/041). */
 .valorCopiavel {
   display: inline-flex;

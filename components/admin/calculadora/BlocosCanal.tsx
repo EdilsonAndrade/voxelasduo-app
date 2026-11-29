@@ -12,6 +12,7 @@ import {
   calcularRetornoVerba,
   compararComConcorrente,
   detalharVenda,
+  faixaDoPreco,
 } from "@/lib/produtos/calculadoraRapida";
 import type { ResultadoCalculadora, ResultadoCanal } from "@/lib/produtos/resultadoCalculadora";
 import { calcularVerbaDesconto, descontoMaximoNoPiso, simularDesconto, type CupomLoja } from "@/lib/produtos/verbaDesconto";
@@ -463,6 +464,8 @@ export function KitsCanal({
         maisCaro: k.maisCaroQueSeparado,
         rotulo: k.unidades === 1 ? "Avulso" : `Kit ${k.unidades}`,
         digitado,
+        porPeca: Math.ceil(preco / k.unidades),
+        faixa: faixaDoPreco(r.canal.faixas, preco),
         lucroPedido: lucroEm(preco),
         pedidosMes: Math.floor(res.pecasMes / k.unidades),
         verbaLinha,
@@ -472,6 +475,31 @@ export function KitsCanal({
       },
     ];
   });
+
+  /**
+   * Degrau de faixa: ao passar do teto (R$ 79,99 na Shopee), a taxa fixa do
+   * canal sobe mais do que a comissão cai. O kit maior fica mais caro POR PEÇA
+   * que um kit menor e deixa de ser vantagem para o cliente — é o momento de
+   * parar de aumentar o kit (ou de aceitar ganhar menos nele).
+   */
+  let melhorPorPeca = Number.POSITIVE_INFINITY;
+  let melhorLinha = detalhes[0];
+  let degrau: { linha: (typeof detalhes)[number]; melhor: (typeof detalhes)[number] } | null = null;
+  const piores = new Set<number>();
+
+  for (const k of detalhes) {
+    if (k.unidades > 1 && k.porPeca > melhorPorPeca) {
+      piores.add(k.unidades);
+      // O primeiro kit que piora, e só quando a taxa fixa da faixa dele é maior.
+      if (degrau === null && k.faixa.fixaCentavos > melhorLinha.faixa.fixaCentavos) {
+        degrau = { linha: k, melhor: melhorLinha };
+      }
+    }
+    if (k.porPeca < melhorPorPeca) {
+      melhorPorPeca = k.porPeca;
+      melhorLinha = k;
+    }
+  }
 
   // Promoção de loja é o MESMO % em todos os anúncios: quem manda é o avulso,
   // que é o mais apertado. Empurrar cada kit até o máximo dele derrubaria o
@@ -553,7 +581,9 @@ export function KitsCanal({
                   <th scope="row">{k.rotulo}</th>
                   <td>
                     {reais(k.preco)}
-                    {k.unidades > 1 && <span className={calc.cadaUm}>{reais(Math.ceil(k.preco / k.unidades))} cada</span>}
+                    {k.unidades > 1 && (
+                      <span className={piores.has(k.unidades) ? calc.kitPerda : calc.cadaUm}>{reais(k.porPeca)} cada</span>
+                    )}
                   </td>
                   <td className={k.maisCaro ? calc.roasPrejuizo : undefined}>
                     {k.unidades === 1 ? (
@@ -591,6 +621,19 @@ export function KitsCanal({
           </tbody>
         </table>
       </div>
+
+      {degrau && (
+        <span className={calc.avisoDegrau}>
+          <strong>
+            ⚠ Pare no {melhorLinha.rotulo}: a partir do {degrau.linha.rotulo} o cliente paga MAIS por peça.
+          </strong>
+          O {degrau.linha.rotulo} custa {reais(degrau.linha.preco)} e passa do teto de{" "}
+          {reais(degrau.melhor.faixa.ateCentavos ?? 0)} da tabela do canal: a taxa fixa sobe de{" "}
+          {reais(degrau.melhor.faixa.fixaCentavos)} para {reais(degrau.linha.faixa.fixaCentavos)} e come a economia do kit. Por peça
+          ele sai {reais(degrau.linha.porPeca)}, contra {reais(melhorPorPeca)} do {melhorLinha.rotulo}. Para vender kits maiores
+          assim mesmo, baixe o &quot;Ganhar a mais por peça no kit&quot; só para eles.
+        </span>
+      )}
 
       {descontoLoja !== null && descontoLoja > 0 && (
         <div className={calc.kitsDesconto}>
