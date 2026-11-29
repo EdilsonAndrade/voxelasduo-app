@@ -268,3 +268,14 @@
   color: var(--texto-soft);
   line-height: 1.45;
 }
+
+/* Comparação com comprar as peças separadas (specs/041). */
+.sugestaoSeparado {
+  margin: 0 0 0.3rem;
+  padding: 0.4rem 0.6rem;
+  border-left: 3px solid var(--roxo);
+  border-radius: 0 8px 8px 0;
+  background: color-mix(in srgb, var(--roxo) 7%, transparent);
+  font-size: 0.9rem;
+  line-height: 1.45;
+}

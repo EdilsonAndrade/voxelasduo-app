@@ -10,10 +10,13 @@ import ImagemOtimizada from "@/components/ImagemOtimizada";
 import { MAXIMO_VARIACOES, type VariacaoKit } from "@/lib/models/produto";
 import { formatarPreco } from "@/lib/produtos/formato";
 import { custoDaVariacao } from "@/lib/produtos/variacoes";
-import { sugerirPrecosVariacao, type ConfigSugestaoVariacao } from "@/lib/produtos/sugestaoVariacao";
+import { referenciasSeparado, sugerirPrecosVariacao, type ConfigSugestaoVariacao } from "@/lib/produtos/sugestaoVariacao";
 
 /** Desconto padrão da Shopee (promoção/oferta relâmpago) usado no preço sugerido. */
 const DESCONTO_SHOPEE_PADRAO = "30";
+
+/** Quanto da economia do kit vai para o cliente, em % — o resto vira lucro a mais (specs/041). */
+const REPASSE_KIT_PADRAO = "50";
 
 /** Produto do catálogo que pode (ou não) ser peça de uma variação. */
 export interface PecaCatalogo {
@@ -25,6 +28,10 @@ export interface PecaCatalogo {
   embalagemCentavos: number | null;
   /** Peso da peça em gramas (custo de produção ou ficha técnica) — `null` = não cadastrado. */
   pesoGramas: number | null;
+  /** Preço avulso da peça em cada canal — a referência de "comprar separado" (specs/041). */
+  precoSiteCentavos: number | null;
+  precoShopeeCentavos: number | null;
+  precoMercadoLivreCentavos: number | null;
   /** Motivo para não poder ser peça — `null` = pode. */
   bloqueio: string | null;
 }
@@ -37,6 +44,10 @@ interface PecaForm {
   embalagemCentavos: number | null;
   /** `null` = peça sem peso cadastrado (ou removida do catálogo). */
   pesoGramas: number | null;
+  /** Preço avulso da peça em cada canal — `null` = peça sem preço ou fora do catálogo. */
+  precoSiteCentavos: number | null;
+  precoShopeeCentavos: number | null;
+  precoMercadoLivreCentavos: number | null;
   quantidade: string;
 }
 
@@ -79,6 +90,9 @@ function paraFormulario(variacao: VariacaoKit, catalogo: Map<string, PecaCatalog
         custoCentavos: atual ? atual.custoCentavos : p.ultimo.custoCentavos,
         embalagemCentavos: atual ? atual.embalagemCentavos : (p.ultimo.embalagemCentavos ?? null),
         pesoGramas: atual ? atual.pesoGramas : null,
+        precoSiteCentavos: atual?.precoSiteCentavos ?? null,
+        precoShopeeCentavos: atual?.precoShopeeCentavos ?? null,
+        precoMercadoLivreCentavos: atual?.precoMercadoLivreCentavos ?? null,
         quantidade: String(p.quantidade),
       };
     }),
@@ -129,6 +143,13 @@ export default function VariacoesKit({
   const [aviso, setAviso] = useState<string | null>(null);
   const [descontoShopee, setDescontoShopee] = useState(DESCONTO_SHOPEE_PADRAO);
   const descontoShopeeNumero = Number(descontoShopee.replace(",", "."));
+  const [repasseKit, setRepasseKit] = useState(REPASSE_KIT_PADRAO);
+  const repasseKitNumero = Number(repasseKit.replace(",", "."));
+  const repasseKitValido = Number.isFinite(repasseKitNumero) && repasseKitNumero >= 0 && repasseKitNumero <= 100;
+  const configSugestao = useMemo(
+    () => ({ ...sugestao, kitRepasseClientePercentual: repasseKitValido ? repasseKitNumero : undefined }),
+    [sugestao, repasseKitValido, repasseKitNumero]
+  );
   const pontos = (n: number) => String(Math.round(n * 10) / 10).replace(".", ",");
   const salvas = new Set(variacoesIniciais.map((x) => x.id));
 
@@ -181,6 +202,9 @@ export default function VariacoesKit({
               custoCentavos: peca.custoCentavos,
               embalagemCentavos: peca.embalagemCentavos,
               pesoGramas: peca.pesoGramas,
+              precoSiteCentavos: peca.precoSiteCentavos,
+              precoShopeeCentavos: peca.precoShopeeCentavos,
+              precoMercadoLivreCentavos: peca.precoMercadoLivreCentavos,
               quantidade: "1",
             },
           ],
@@ -268,6 +292,17 @@ export default function VariacoesKit({
         </span>
       </div>
 
+      <div className={v.descontoShopee}>
+        <label htmlFor="var-repasse-kit">Desconto do kit (% da economia)</label>
+        <input id="var-repasse-kit" inputMode="decimal" value={repasseKit} onChange={(e) => setRepasseKit(e.target.value)} />
+        <span>
+          O kit é um anúncio só: paga a taxa fixa uma vez e usa uma embalagem só. Dessa economia, esta fatia vira desconto para o
+          cliente e o resto vira lucro a mais para você. <b>0</b> = o cliente paga o mesmo de comprar peça a peça · <b>100</b> = seu
+          lucro por peça fica igual ao de vender separado. Só vale quando todas as peças têm preço cadastrado no canal.
+          {!repasseKitValido && <b className={styles.fieldError}> Informe um número de 0 a 100 (vale 50 enquanto isso).</b>}
+        </span>
+      </div>
+
       {variacoes.length === 0 && <p className={v.vazio}>Nenhuma variação. Produto vendido como peça única.</p>}
 
       <ol className={v.lista}>
@@ -292,9 +327,22 @@ export default function VariacoesKit({
             },
             { gramas: 0, incompleto: false }
           );
+          // O que o cliente pagaria comprando as peças separadas: a referência
+          // do preço do kit. Peça sem preço no canal desliga a comparação dele.
+          const separado = referenciasSeparado(
+            variacao.pecas.map((p) => ({
+              quantidade: Number(p.quantidade) || 0,
+              custoCentavos: p.custoCentavos === null ? null : p.custoCentavos + (p.embalagemCentavos ?? 0),
+              precoSiteCentavos: p.precoSiteCentavos,
+              precoShopeeCentavos: p.precoShopeeCentavos,
+              precoMercadoLivreCentavos: p.precoMercadoLivreCentavos,
+            })),
+            descontoShopeeNumero,
+            configSugestao
+          );
           const sugerido =
             variacao.pecas.length > 0 && Number.isFinite(descontoShopeeNumero)
-              ? sugerirPrecosVariacao(custo.custoCentavos, descontoShopeeNumero, sugestao)
+              ? sugerirPrecosVariacao(custo.custoCentavos, descontoShopeeNumero, configSugestao, separado)
               : null;
 
           return (
@@ -518,6 +566,28 @@ export default function VariacoesKit({
                       <strong>{sugerido.mercadoLivreCentavos === null ? "—" : formatarPreco(sugerido.mercadoLivreCentavos)}</strong>
                     </li>
                   </ul>
+                  {(() => {
+                    const c = sugerido.comparacao.shopee ?? sugerido.comparacao.site ?? sugerido.comparacao.mercadoLivre;
+                    if (!c) {
+                      return (
+                        <p className={v.sugestaoSeparado}>
+                          Alguma peça está sem preço cadastrado nos canais, então o preço do kit sai pela margem da loja — e nesse
+                          caso o kit rende menos por peça que vender separado. Cadastre o preço das peças para a conta repartir a
+                          economia.
+                        </p>
+                      );
+                    }
+                    const ganho = c.lucroKitCentavos - c.lucroSeparadoCentavos;
+                    return (
+                      <p className={v.sugestaoSeparado}>
+                        Comprando as peças separadas o cliente pagaria{" "}
+                        <strong>{formatarPreco(c.precoSeparadoCentavos)}</strong>: no kit ele economiza{" "}
+                        <strong>{formatarPreco(Math.max(0, c.economiaClienteCentavos))}</strong> ({pontos(c.descontoPercentual)}%) e
+                        você {ganho >= 0 ? "ganha" : "perde"} <strong>{formatarPreco(Math.abs(ganho))}</strong>{" "}
+                        {ganho >= 0 ? "a mais" : "a menos"} que vendendo peça a peça.
+                      </p>
+                    );
+                  })()}
                   {sugerido.shopee && (
                     <p className={v.sugestaoShopee}>
                       Na Shopee: cadastre <strong>{formatarPreco(sugerido.shopee.cheioCentavos)}</strong>, dê{" "}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { TAXAS_CANAIS_PADRAO } from "@/lib/models/configuracao";
-import { sugerirPrecosVariacao, sugerirShopee } from "./sugestaoVariacao";
+import { referenciasSeparado, sugerirPrecosVariacao, sugerirShopee, type PecaSeparada } from "./sugestaoVariacao";
 import { configSugestaoVariacao } from "./sugestaoVariacaoConfig";
 
 const config = configSugestaoVariacao({
@@ -41,5 +41,64 @@ describe("sugerirPrecosVariacao", () => {
     // Site: lucro ≥ 30% depois da taxa de 4,99%.
     const taxa = Math.round((s.siteCentavos! * 4.99) / 100);
     expect((s.siteCentavos! - taxa - 3438) / s.siteCentavos!).toBeGreaterThanOrEqual(0.3);
+  });
+});
+
+describe("kit repartindo a economia das peças (specs/041)", () => {
+  // Três peças iguais: custo R$ 5,00 com a embalagem, vendidas a R$ 19,90 no
+  // site e no ML e R$ 49,90 de preço cheio na Shopee.
+  const peca: PecaSeparada = {
+    quantidade: 3,
+    custoCentavos: 500,
+    precoSiteCentavos: 1990,
+    precoShopeeCentavos: 4990,
+    precoMercadoLivreCentavos: 1990,
+  };
+  // Kit: 3 peças sem a embalagem delas (R$ 4,00 cada) + uma embalagem de R$ 1,00.
+  const custoKit = 3 * 400 + 100;
+  const separado = () => referenciasSeparado([peca], 30, config);
+
+  it("sem referência das peças, o kit sai pela margem — e rende menos por peça", () => {
+    const semRef = sugerirPrecosVariacao(custoKit, 30, config);
+    const comRef = sugerirPrecosVariacao(custoKit, 30, config, separado());
+    expect(semRef.comparacao.site).toBeNull();
+    expect(comRef.siteCentavos!).toBeGreaterThan(semRef.siteCentavos!);
+  });
+
+  it("com 50% a economia é repartida: o cliente economiza e você ganha mais que vendendo separado", () => {
+    const s = sugerirPrecosVariacao(custoKit, 30, { ...config, kitRepasseClientePercentual: 50 }, separado());
+    const site = s.comparacao.site!;
+    expect(site.economiaClienteCentavos).toBeGreaterThan(0);
+    expect(site.lucroKitCentavos).toBeGreaterThan(site.lucroSeparadoCentavos);
+    expect(s.siteCentavos!).toBeLessThan(site.precoSeparadoCentavos);
+  });
+
+  it("com 100% o cliente leva toda a economia e o lucro empata com o separado", () => {
+    const s = sugerirPrecosVariacao(custoKit, 30, { ...config, kitRepasseClientePercentual: 100 }, separado());
+    const site = s.comparacao.site!;
+    expect(site.lucroKitCentavos).toBeGreaterThanOrEqual(site.lucroSeparadoCentavos - 200);
+    expect(site.descontoPercentual).toBeGreaterThan(0);
+  });
+
+  it("com 0% o cliente não ganha desconto e a economia toda vira lucro", () => {
+    const zero = sugerirPrecosVariacao(custoKit, 30, { ...config, kitRepasseClientePercentual: 0 }, separado());
+    const meio = sugerirPrecosVariacao(custoKit, 30, { ...config, kitRepasseClientePercentual: 50 }, separado());
+    expect(zero.siteCentavos!).toBeGreaterThan(meio.siteCentavos!);
+    expect(zero.comparacao.site!.lucroKitCentavos).toBeGreaterThan(meio.comparacao.site!.lucroKitCentavos);
+  });
+
+  it("na Shopee o preço sugerido nunca fica abaixo do piso de lucro da loja", () => {
+    const s = sugerirPrecosVariacao(custoKit, 30, { ...config, kitRepasseClientePercentual: 100 }, separado());
+    expect(s.shopee!.margemPercentual).toBeGreaterThanOrEqual(config.margemMinimaPercentual - 0.005);
+    expect(s.shopee!.cheioCentavos % 100).toBe(90);
+  });
+
+  it("peça sem preço no canal desliga a comparação daquele canal", () => {
+    const refs = referenciasSeparado([{ ...peca, precoSiteCentavos: null }], 30, config);
+    expect(refs.site).toBeNull();
+    expect(refs.mercadoLivre).not.toBeNull();
+    const s = sugerirPrecosVariacao(custoKit, 30, config, refs);
+    expect(s.comparacao.site).toBeNull();
+    expect(s.comparacao.mercadoLivre).not.toBeNull();
   });
 });

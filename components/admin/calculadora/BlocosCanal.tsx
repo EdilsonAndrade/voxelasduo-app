@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import styles from "../admin.module.css";
 import calc from "../calculadoraRapida.module.css";
 import type { AnuncioCalculadoraValores } from "@/lib/models/calculoPreco";
@@ -13,7 +14,7 @@ import {
   detalharVenda,
 } from "@/lib/produtos/calculadoraRapida";
 import type { ResultadoCalculadora, ResultadoCanal } from "@/lib/produtos/resultadoCalculadora";
-import { calcularVerbaDesconto, descontoMaximoNoPiso, type CupomLoja } from "@/lib/produtos/verbaDesconto";
+import { calcularVerbaDesconto, descontoMaximoNoPiso, simularDesconto, type CupomLoja } from "@/lib/produtos/verbaDesconto";
 import { formatarAcos, formatarRoas, reais } from "./formato";
 
 /**
@@ -195,9 +196,16 @@ export function AnuncioCanal({
  * vez e usa uma embalagem só, e essa economia é dividida entre desconto para o
  * cliente e lucro a mais para você — nunca menos lucro por peça que o avulso.
  */
-function precosKits(r: ResultadoCanal, res: ResultadoCalculadora) {
+/** Tamanhos de kit sempre mostrados; o campo "outro tamanho" acrescenta um. */
+const KITS_PADRAO = [2, 3, 4];
+
+/** Mínimo e máximo aceitos no campo de outro tamanho de kit. */
+export const KIT_MINIMO = 2;
+export const KIT_MAXIMO = 100;
+
+function precosKits(r: ResultadoCanal, res: ResultadoCalculadora, tamanhos: number[] = KITS_PADRAO) {
   const custo = res.custo!;
-  return [2, 3, 4].map((unidades) =>
+  return tamanhos.map((unidades) =>
     calcularKit({
       unidades,
       custoUnidadeCentavos: custo.totalCentavos,
@@ -353,7 +361,7 @@ export function ConcorrenteCanal({
   );
 }
 
-/** Avulso e kits 2/3/4 com a economia repartida, a preço cheio e no desconto máximo. */
+/** Avulso e kits 2/3/4 com a economia repartida: preço cheio e o mesmo desconto de loja em todos. */
 export function KitsCanal({
   r,
   res,
@@ -366,14 +374,26 @@ export function KitsCanal({
   res: ResultadoCalculadora;
   anuncio: AnuncioCalculadoraValores;
   verbaCentavos: number;
-  /** Piso de lucro (% do preço) que limita o desconto de cada linha. */
+  /** Piso de lucro (% do preço) que limita o desconto. */
   pisoPercentual: number;
   /** Cupom de loja do canal (só Shopee) — entra no preço pago em todas as linhas. */
   cupomLoja: CupomLoja | null;
 }) {
+  const [outroTexto, setOutroTexto] = useState("");
   if (!res.custo || r.precoCentavos === null || !r.venda) return null;
   const verba = anuncio.modo === "bolso" && r.canal.canal !== "direta" ? verbaCentavos : 0;
   const lucroAvulsoPeca = r.venda.lucroCentavos;
+
+  // Outro tamanho de kit, digitado na hora (Kit 5, Kit 10...) — entra como mais
+  // uma linha das duas tabelas, com a mesma conta dos kits fixos.
+  const outroLimpo = outroTexto.trim();
+  const outroNumero = Number(outroLimpo);
+  const outroValido =
+    outroLimpo !== "" && Number.isInteger(outroNumero) && outroNumero >= KIT_MINIMO && outroNumero <= KIT_MAXIMO;
+  const outroInvalido = outroLimpo !== "" && !outroValido;
+  const extra = outroValido && !KITS_PADRAO.includes(outroNumero) ? [outroNumero] : [];
+  const tamanhos = [...KITS_PADRAO, ...extra].sort((a, b) => a - b);
+
   const linhas = [
     {
       unidades: 1,
@@ -382,12 +402,12 @@ export function KitsCanal({
       precoSeparadoCentavos: r.precoCentavos,
       descontoPercentual: 0,
     },
-    ...precosKits(r, res),
+    ...precosKits(r, res, tamanhos),
   ];
 
-  // Cada kit é um anúncio com custo próprio, então tem o seu próprio desconto máximo até o piso.
   const detalhes = linhas.flatMap((k) => {
     if (k.precoCentavos === null) return [];
+    const digitado = extra.includes(k.unidades);
     const preco = k.precoCentavos;
     const base = {
       faixas: r.canal.faixas,
@@ -396,7 +416,7 @@ export function KitsCanal({
       impostoPercentual: res.impostoPercentual,
     };
     const lucroEm = (precoCentavos: number) => detalharVenda({ ...base, precoCentavos }).lucroCentavos;
-    const maximo = descontoMaximoNoPiso(calcularVerbaDesconto({ precoCentavos: preco, pisoPercentual, cupomLoja, lucroEm }), lucroEm);
+    const verbaLinha = calcularVerbaDesconto({ precoCentavos: preco, pisoPercentual, cupomLoja, lucroEm });
     return [
       {
         unidades: k.unidades,
@@ -404,16 +424,24 @@ export function KitsCanal({
         precoSeparado: k.precoSeparadoCentavos,
         descontoKitPercentual: k.descontoPercentual,
         rotulo: k.unidades === 1 ? "Avulso" : `Kit ${k.unidades}`,
+        digitado,
         lucroPedido: lucroEm(preco),
         pedidosMes: Math.floor(res.pecasMes / k.unidades),
-        maximo,
+        verbaLinha,
+        lucroEm,
+        // Até onde este anúncio sozinho poderia descer sem furar o piso.
+        maximo: descontoMaximoNoPiso(verbaLinha, lucroEm),
       },
     ];
   });
-  const temDesconto = detalhes.some((d) => d.maximo !== null && d.maximo.precoFinalCentavos < d.preco);
+
+  // Promoção de loja é o MESMO % em todos os anúncios: quem manda é o avulso,
+  // que é o mais apertado. Empurrar cada kit até o máximo dele derrubaria o
+  // preço por peça e faria o kit parecer pior do que é.
+  const descontoLoja = detalhes[0]?.maximo?.descontoPercentual ?? null;
   const repasse = res.kitRepasseClientePercentual;
 
-  /** Lucro por peça do kit contra o do avulso ("+38%") — o que o kit acrescenta ao seu bolso. */
+  /** Lucro por peça do kit contra o do avulso ("+110%") — o que o kit acrescenta ao seu bolso. */
   const contraAvulso = (lucroPeca: number, lucroPecaAvulso: number) => {
     if (lucroPecaAvulso <= 0) return null;
     const variacao = Math.round(((lucroPeca - lucroPecaAvulso) / lucroPecaAvulso) * 100);
@@ -431,9 +459,30 @@ export function KitsCanal({
       <strong>Avulso ou em kit?</strong>
       <span className={styles.mlLinkAviso}>
         O kit é um anúncio só: paga a taxa fixa do canal uma vez e usa uma embalagem só. Dessa economia,{" "}
-        <b>{repasse.toFixed(0)}% vira desconto para o cliente</b> e o resto vira lucro a mais para você — por isso o kit rende mais
-        por peça. Mês = as {res.pecasMes} peças da produção vendidas desse jeito{verba > 0 ? ", já tirando a verba do bolso" : ""}.
+        <b>{repasse.toFixed(0)}% vira desconto para o cliente</b> e o resto vira lucro a mais para você. Mês = as {res.pecasMes}{" "}
+        peças da produção vendidas desse jeito{verba > 0 ? ", já tirando a verba do bolso" : ""}.
       </span>
+
+      <div className={calc.kitOutro}>
+        <label htmlFor={`kitOutro-${r.canal.canal}`}>Ver outro tamanho de kit</label>
+        <input
+          id={`kitOutro-${r.canal.canal}`}
+          inputMode="numeric"
+          placeholder="Ex: 10"
+          value={outroTexto}
+          onChange={(e) => setOutroTexto(e.target.value)}
+          aria-invalid={outroInvalido || undefined}
+        />
+        <span>peças</span>
+        {outroInvalido ? (
+          <small className={styles.fieldError}>
+            Digite um número inteiro de {KIT_MINIMO} a {KIT_MAXIMO}.
+          </small>
+        ) : (
+          <small>Entra como mais uma linha nas duas tabelas, pronta para cadastrar no canal.</small>
+        )}
+      </div>
+
       <div className={calc.tabelaKitsRolagem}>
         <table className={calc.tabelaKits}>
           <thead>
@@ -452,7 +501,7 @@ export function KitsCanal({
               const liquidoMes = k.lucroPedido * k.pedidosMes - verba;
               const lucroPeca = Math.round(k.lucroPedido / k.unidades);
               return (
-                <tr key={k.unidades}>
+                <tr key={k.unidades} className={k.digitado ? calc.kitLinhaDigitada : undefined}>
                   <th scope="row">{k.rotulo}</th>
                   <td>
                     {reais(k.preco)}
@@ -473,9 +522,13 @@ export function KitsCanal({
                     {reais(lucroPeca)}
                     {k.unidades > 1 && contraAvulso(lucroPeca, lucroAvulsoPeca)}
                   </td>
-                  <td>{reais(k.preco * k.pedidosMes)}</td>
-                  <td className={liquidoMes < 0 ? calc.roasPrejuizo : undefined}>
-                    <strong>{reais(liquidoMes)}</strong>
+                  <td>{k.pedidosMes > 0 ? reais(k.preco * k.pedidosMes) : "—"}</td>
+                  <td className={liquidoMes < 0 && k.pedidosMes > 0 ? calc.roasPrejuizo : undefined}>
+                    {k.pedidosMes > 0 ? (
+                      <strong>{reais(liquidoMes)}</strong>
+                    ) : (
+                      <span className={calc.cadaUm}>a produção do mês não dá um kit</span>
+                    )}
                   </td>
                 </tr>
               );
@@ -484,63 +537,75 @@ export function KitsCanal({
         </table>
       </div>
 
-      {temDesconto && (
+      {descontoLoja !== null && descontoLoja > 0 && (
         <div className={calc.kitsDesconto}>
-          <strong>O mesmo, no desconto máximo (até o piso de {pisoPercentual.toFixed(0)}%)</strong>
+          <strong>O que digitar em cada anúncio e quanto de desconto dar</strong>
           <span className={styles.mlLinkAviso}>
-            Cada anúncio tem o seu desconto máximo{cupomLoja ? ", já somado o cupom de loja" : ""}. É o pior caso: tudo vendido em
-            promoção.
+            Uma promoção de loja usa o <b>mesmo {descontoLoja.toFixed(1)}%</b> em todos os anúncios — é o máximo que o avulso
+            aguenta sem furar o piso de {pisoPercentual.toFixed(0)}%, e ele é o mais apertado.
+            {cupomLoja ? ` O cupom de loja de ${cupomLoja.percentual.toFixed(1)}% desconta por cima disso.` : ""} Nos kits esse mesmo
+            desconto sobra bem mais, porque cada peça custa menos: é aí que o kit ganha.
           </span>
           <div className={calc.tabelaKitsRolagem}>
             <table className={calc.tabelaKits}>
               <thead>
                 <tr>
                   <th scope="col">Venda</th>
+                  <th scope="col">Digite no anúncio</th>
+                  <th scope="col">Desconto a dar</th>
                   <th scope="col">Cliente paga</th>
-                  <th scope="col">Desconto</th>
                   <th scope="col">Lucro / pedido</th>
                   <th scope="col">Lucro / peça</th>
-                  <th scope="col">Bruto no mês</th>
                   <th scope="col">Líquido no mês</th>
                 </tr>
               </thead>
               <tbody>
                 {detalhes.map((k) => {
-                  if (k.maximo === null) {
+                  const simulacao = simularDesconto(k.verbaLinha, descontoLoja, k.lucroEm);
+                  if (simulacao === null) {
                     return (
-                      <tr key={k.unidades}>
+                      <tr key={k.unidades} className={k.digitado ? calc.kitLinhaDigitada : undefined}>
                         <th scope="row">{k.rotulo}</th>
                         <td colSpan={6} className={calc.roasPrejuizo}>
-                          Sem espaço para desconto: já está no piso ou abaixo dele.
+                          Não dá para dar esse desconto neste anúncio.
                         </td>
                       </tr>
                     );
                   }
-                  const pago = k.maximo.precoFinalCentavos;
-                  const lucroPedido = k.maximo.lucroCentavos;
-                  const liquidoMes = lucroPedido * k.pedidosMes - verba;
+                  const pago = simulacao.precoFinalCentavos;
+                  const lucroPedido = simulacao.lucroCentavos;
                   const lucroPeca = Math.round(lucroPedido / k.unidades);
-                  const avulsoMaximo = detalhes[0]?.maximo;
-                  const lucroPecaAvulso = avulsoMaximo ? Math.round(avulsoMaximo.lucroCentavos / detalhes[0].unidades) : 0;
+                  const liquidoMes = lucroPedido * k.pedidosMes - verba;
+                  const avulso = detalhes[0];
+                  const simulacaoAvulso = simularDesconto(avulso.verbaLinha, descontoLoja, avulso.lucroEm);
+                  const lucroPecaAvulso = simulacaoAvulso ? Math.round(simulacaoAvulso.lucroCentavos / avulso.unidades) : 0;
+                  const folga = k.maximo ? k.maximo.descontoPercentual - descontoLoja : 0;
                   return (
-                    <tr key={k.unidades}>
+                    <tr key={k.unidades} className={k.digitado ? calc.kitLinhaDigitada : undefined}>
                       <th scope="row">{k.rotulo}</th>
+                      <td>
+                        <strong>{reais(k.preco)}</strong>
+                        <span className={calc.cadaUm}>preço cheio do anúncio</span>
+                      </td>
+                      <td>
+                        {descontoLoja.toFixed(1)}%
+                        {folga >= 0.1 ? (
+                          <span className={calc.kitGanho}>pode até {k.maximo!.descontoPercentual.toFixed(1)}%</span>
+                        ) : (
+                          <span className={calc.cadaUm}>no limite do piso</span>
+                        )}
+                      </td>
                       <td>
                         {reais(pago)}
                         {k.unidades > 1 && <span className={calc.cadaUm}>{reais(Math.ceil(pago / k.unidades))} cada</span>}
                       </td>
-                      <td>
-                        −{k.maximo.descontoPercentual.toFixed(1)}%
-                        <span className={calc.cadaUm}>de {reais(k.preco)}</span>
-                      </td>
                       <td>{reais(lucroPedido)}</td>
-                      <td>
+                      <td className={simulacao.abaixoDoPiso ? calc.roasPrejuizo : undefined}>
                         {reais(lucroPeca)}
                         {k.unidades > 1 && contraAvulso(lucroPeca, lucroPecaAvulso)}
                       </td>
-                      <td>{reais(pago * k.pedidosMes)}</td>
-                      <td className={liquidoMes < 0 ? calc.roasPrejuizo : undefined}>
-                        <strong>{reais(liquidoMes)}</strong>
+                      <td className={liquidoMes < 0 && k.pedidosMes > 0 ? calc.roasPrejuizo : undefined}>
+                        {k.pedidosMes > 0 ? <strong>{reais(liquidoMes)}</strong> : <span className={calc.cadaUm}>—</span>}
                       </td>
                     </tr>
                   );
@@ -548,6 +613,10 @@ export function KitsCanal({
               </tbody>
             </table>
           </div>
+          <span className={styles.mlLinkAviso}>
+            &quot;Pode até&quot; é o quanto aquele anúncio sozinho aguenta descer sem furar o piso — use numa oferta relâmpago só
+            daquele kit, não na promoção da loja inteira.
+          </span>
         </div>
       )}
     </div>

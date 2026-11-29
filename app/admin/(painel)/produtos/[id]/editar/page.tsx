@@ -74,6 +74,9 @@ export default async function EditarProdutoPage({
             custoCentavos: custoDaPeca(p),
             embalagemCentavos: embalagemDaPeca(p),
             pesoGramas: valoresDoComponente(p).pesoGramas,
+            precoSiteCentavos: p.preco ?? null,
+            precoShopeeCentavos: p.precosCanais?.shopee ?? null,
+            precoMercadoLivreCentavos: p.precosCanais?.mercadoLivre ?? null,
             bloqueio: motivoPecaInvalida(p),
           }))}
           taxaSite={{

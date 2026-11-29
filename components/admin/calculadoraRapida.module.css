@@ -319,6 +319,58 @@
   color: var(--texto-soft);
 }
 
+/* Campo "ver outro tamanho de kit" e a linha que ele acrescenta (specs/041). */
+.kitOutro {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0.4rem 0 0.2rem;
+}
+
+.kitOutro label {
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.kitOutro input {
+  width: 5rem;
+  padding: 0.3rem 0.5rem;
+  border: 2px solid var(--surface-line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--preto);
+  font: inherit;
+  font-size: 0.85rem;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.kitOutro input:focus-visible {
+  border-color: var(--roxo);
+  outline: none;
+}
+
+.kitOutro > span {
+  font-size: 0.78rem;
+  color: var(--texto-soft);
+}
+
+.kitOutro small {
+  flex-basis: 100%;
+  font-size: 0.7rem;
+  color: var(--texto-soft);
+}
+
+.kitLinhaDigitada > th,
+.kitLinhaDigitada > td {
+  background: color-mix(in srgb, var(--roxo) 8%, transparent);
+}
+
+.kitLinhaDigitada > th:first-child {
+  box-shadow: inset 3px 0 0 var(--roxo);
+}
+
 /* Lucro por peça do kit contra o do avulso (specs/041). */
 .kitGanho,
 .kitPerda {

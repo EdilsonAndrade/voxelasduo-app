@@ -57,9 +57,9 @@ function taxaShopee(percentualProduto?: number): TaxaCanal {
  * arredondado para cima, para o lucro não ficar centavos abaixo dela.
  * `null` = taxa + margem `>= 100%`.
  */
-function precoPorTaxa(baseCentavos: number, taxa: TaxaCanal, margemPrecoPercentual = 0): number | null {
+function precoPorTaxa(baseCentavos: number, taxa: TaxaCanal, margemPrecoPercentual = 0, sempreParaCima = false): number | null {
   const faixas = taxa.faixas?.length ? taxa.faixas : [{ ateCentavos: null, percentual: taxa.percentual, fixaCentavos: taxa.fixaCentavos }];
-  const arredondar = margemPrecoPercentual > 0 ? Math.ceil : Math.round;
+  const arredondar = margemPrecoPercentual > 0 || sempreParaCima ? Math.ceil : Math.round;
   const anuncio = taxa.anuncioPercentual ?? 0;
   let pisoCentavos = 0;
   for (const faixa of faixas) {
@@ -128,6 +128,20 @@ export function calcularPrecoSugeridoCanal(
   taxa: TaxaCanal
 ): number | null {
   return precoPorTaxa(custoCentavos, taxa, margemDesejadaPercentual);
+}
+
+/**
+ * Preço que deixa exatamente `lucroAlvoCentavos` de lucro em reais depois do
+ * custo, da comissão da faixa e do anúncio reservado — a base da conta é
+ * `custo + lucro`. Usado no preço do kit, onde o alvo é o lucro das peças
+ * vendidas separadas, não uma margem em % (specs/041). `null` = taxa `>= 100%`.
+ */
+export function calcularPrecoPorLucroCanal(
+  custoCentavos: number,
+  lucroAlvoCentavos: number,
+  taxa: TaxaCanal
+): number | null {
+  return precoPorTaxa(custoCentavos + lucroAlvoCentavos, taxa, 0, true);
 }
 
 /**
