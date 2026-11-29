@@ -26,6 +26,12 @@ export interface ConfigSugestaoVariacao {
    * (specs/041).
    */
   kitRepasseClientePercentual?: number;
+  /**
+   * Quanto você quer ganhar a mais, em centavos, em CADA peça do kit, além do
+   * que ganha vendendo a peça sozinha. Preenchido, manda no preço e o repasse
+   * em % é ignorado: todo o resto da economia vira desconto para o cliente.
+   */
+  kitGanhoExtraPorPecaCentavos?: number | null;
 }
 
 /**
@@ -49,6 +55,8 @@ export interface ReferenciaSeparado {
   precoPagoCentavos: number;
   /** Lucro somado de vender as peças separadas, medido no preço pago. */
   lucroCentavos: number;
+  /** Peças do kit somadas (3 de A + 2 de B = 5) — base do ganho por peça. */
+  quantidadeTotal: number;
 }
 
 export interface ReferenciasSeparado {
@@ -66,6 +74,10 @@ export interface ComparacaoSeparado {
   descontoPercentual: number;
   lucroKitCentavos: number;
   lucroSeparadoCentavos: number;
+  /** Quanto o cliente economiza em cada peça levando o kit. */
+  economiaPorPecaCentavos: number;
+  /** `true` = o kit ficou mais caro que comprar peça a peça. */
+  maisCaroQueSeparado: boolean;
 }
 
 export interface SugestaoShopee {
@@ -173,6 +185,7 @@ export function referenciasSeparado(
     let precoCheioCentavos = 0;
     let precoPagoCentavos = 0;
     let lucroCentavos = 0;
+    let quantidadeTotal = 0;
     for (const peca of pecas) {
       const cheio = precoDaPeca(peca);
       if (cheio === null || !(cheio > 0) || peca.custoCentavos === null || !(peca.quantidade > 0)) return null;
@@ -180,8 +193,9 @@ export function referenciasSeparado(
       precoCheioCentavos += cheio * peca.quantidade;
       precoPagoCentavos += pago * peca.quantidade;
       lucroCentavos += lucroDoPago(pago, peca.custoCentavos) * peca.quantidade;
+      quantidadeTotal += peca.quantidade;
     }
-    return { precoCheioCentavos, precoPagoCentavos, lucroCentavos };
+    return { precoCheioCentavos, precoPagoCentavos, lucroCentavos, quantidadeTotal };
   };
 
   const semDesconto = (cheio: number) => cheio;
@@ -213,7 +227,20 @@ function comparar(referencia: ReferenciaSeparado, pagoKitCentavos: number, lucro
     descontoPercentual: referencia.precoPagoCentavos > 0 ? (economiaClienteCentavos / referencia.precoPagoCentavos) * 100 : 0,
     lucroKitCentavos,
     lucroSeparadoCentavos: referencia.lucroCentavos,
+    economiaPorPecaCentavos:
+      referencia.quantidadeTotal > 0 ? Math.round(economiaClienteCentavos / referencia.quantidadeTotal) : 0,
+    maisCaroQueSeparado: economiaClienteCentavos < 0,
   };
+}
+
+/**
+ * Lucro que o kit tem de deixar: o das peças separadas mais o ganho por peça
+ * pedido. `null` = sem alvo, o preço sai pela repartição em %.
+ */
+function lucroAlvoDoKit(referencia: ReferenciaSeparado, config: ConfigSugestaoVariacao): number | null {
+  const extra = config.kitGanhoExtraPorPecaCentavos;
+  if (extra === null || extra === undefined || !Number.isFinite(extra) || extra < 0) return null;
+  return referencia.lucroCentavos + extra * referencia.quantidadeTotal;
 }
 
 /**
@@ -232,9 +259,16 @@ function precoCanalSemDesconto(
   if (porMargem === null) return { precoCentavos: null, comparacao: null };
   if (referencia === null) return { precoCentavos: arredondarPara90Acima(porMargem), comparacao: null };
 
-  const lucroIgual = calcularPrecoPorLucroCanal(custoCentavos, referencia.lucroCentavos, taxa);
-  const economia = lucroIgual === null ? 0 : Math.max(0, referencia.precoCheioCentavos - lucroIgual);
-  const repartido = referencia.precoCheioCentavos - Math.round((economia * repasseValido(config)) / 100);
+  const alvo = lucroAlvoDoKit(referencia, config);
+  let repartido: number;
+  if (alvo !== null) {
+    // Ganho por peça pedido manda: o preço é o que deixa esse lucro.
+    repartido = calcularPrecoPorLucroCanal(custoCentavos, alvo, taxa) ?? porMargem;
+  } else {
+    const lucroIgual = calcularPrecoPorLucroCanal(custoCentavos, referencia.lucroCentavos, taxa);
+    const economia = lucroIgual === null ? 0 : Math.max(0, referencia.precoCheioCentavos - lucroIgual);
+    repartido = referencia.precoCheioCentavos - Math.round((economia * repasseValido(config)) / 100);
+  }
   const precoCentavos = arredondarPara90Acima(Math.max(repartido, porMargem));
 
   return { precoCentavos, comparacao: comparar(referencia, precoCentavos, lucroNoPreco(taxa, custoCentavos, precoCentavos)) };
@@ -287,9 +321,15 @@ export function sugerirPrecosVariacao(
   let comparacaoShopee: ComparacaoSeparado | null = null;
 
   if (noPiso !== null && referenciaShopee !== null) {
-    const lucroIgual = cheioComLucroSeparado(custoCentavos, referenciaShopee.lucroCentavos, descontoShopeePercentual, config);
-    const economia = lucroIgual === null ? 0 : Math.max(0, referenciaShopee.precoCheioCentavos - lucroIgual);
-    const repartido = referenciaShopee.precoCheioCentavos - Math.round((economia * repasseValido(config)) / 100);
+    const alvo = lucroAlvoDoKit(referenciaShopee, config);
+    let repartido: number;
+    if (alvo !== null) {
+      repartido = cheioComLucroSeparado(custoCentavos, alvo, descontoShopeePercentual, config) ?? noPiso.cheioCentavos;
+    } else {
+      const lucroIgual = cheioComLucroSeparado(custoCentavos, referenciaShopee.lucroCentavos, descontoShopeePercentual, config);
+      const economia = lucroIgual === null ? 0 : Math.max(0, referenciaShopee.precoCheioCentavos - lucroIgual);
+      repartido = referenciaShopee.precoCheioCentavos - Math.round((economia * repasseValido(config)) / 100);
+    }
     shopee = simularShopee(
       arredondarPara90Acima(Math.max(repartido, noPiso.cheioCentavos)),
       custoCentavos,

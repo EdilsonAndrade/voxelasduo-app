@@ -146,9 +146,18 @@ export default function VariacoesKit({
   const [repasseKit, setRepasseKit] = useState(REPASSE_KIT_PADRAO);
   const repasseKitNumero = Number(repasseKit.replace(",", "."));
   const repasseKitValido = Number.isFinite(repasseKitNumero) && repasseKitNumero >= 0 && repasseKitNumero <= 100;
+  const [ganhoPeca, setGanhoPeca] = useState("");
+  const ganhoPecaLimpo = ganhoPeca.trim();
+  const ganhoPecaNumero = Number(ganhoPecaLimpo.replace(",", "."));
+  const ganhoPecaValido = ganhoPecaLimpo !== "" && Number.isFinite(ganhoPecaNumero) && ganhoPecaNumero >= 0;
+  const ganhoPecaInvalido = ganhoPecaLimpo !== "" && !ganhoPecaValido;
   const configSugestao = useMemo(
-    () => ({ ...sugestao, kitRepasseClientePercentual: repasseKitValido ? repasseKitNumero : undefined }),
-    [sugestao, repasseKitValido, repasseKitNumero]
+    () => ({
+      ...sugestao,
+      kitRepasseClientePercentual: repasseKitValido ? repasseKitNumero : undefined,
+      kitGanhoExtraPorPecaCentavos: ganhoPecaValido ? Math.round(ganhoPecaNumero * 100) : null,
+    }),
+    [sugestao, repasseKitValido, repasseKitNumero, ganhoPecaValido, ganhoPecaNumero]
   );
   const pontos = (n: number) => String(Math.round(n * 10) / 10).replace(".", ",");
   const salvas = new Set(variacoesIniciais.map((x) => x.id));
@@ -300,6 +309,17 @@ export default function VariacoesKit({
           cliente e o resto vira lucro a mais para você. <b>0</b> = o cliente paga o mesmo de comprar peça a peça · <b>100</b> = seu
           lucro por peça fica igual ao de vender separado. Só vale quando todas as peças têm preço cadastrado no canal.
           {!repasseKitValido && <b className={styles.fieldError}> Informe um número de 0 a 100 (vale 50 enquanto isso).</b>}
+        </span>
+      </div>
+
+      <div className={v.descontoShopee}>
+        <label htmlFor="var-ganho-peca">Ganhar a mais por peça no kit (R$)</label>
+        <input id="var-ganho-peca" inputMode="decimal" placeholder="Ex: 1,00" value={ganhoPeca} onChange={(e) => setGanhoPeca(e.target.value)} />
+        <span>
+          Vazio = vale a porcentagem acima. Preenchido, manda neste: o preço de cada variação vira o que deixa esse ganho a mais em
+          cada peça, e <b>todo o resto da economia vira desconto para o cliente</b>. Quanto menor o número, maior a vantagem dele —
+          e você continua ganhando mais do que vendendo peça a peça.
+          {ganhoPecaInvalido && <b className={styles.fieldError}> Informe um valor em reais de 0 para cima.</b>}
         </span>
       </div>
 
@@ -578,12 +598,21 @@ export default function VariacoesKit({
                       );
                     }
                     const ganho = c.lucroKitCentavos - c.lucroSeparadoCentavos;
+                    if (c.maisCaroQueSeparado) {
+                      return (
+                        <p className={`${v.sugestaoSeparado} ${styles.fieldError}`}>
+                          ⚠ Sem vantagem para o cliente: comprando as peças separadas ele pagaria{" "}
+                          <strong>{formatarPreco(c.precoSeparadoCentavos)}</strong>, menos que o kit. Baixe o ganho por peça.
+                        </p>
+                      );
+                    }
                     return (
                       <p className={v.sugestaoSeparado}>
                         Comprando as peças separadas o cliente pagaria{" "}
                         <strong>{formatarPreco(c.precoSeparadoCentavos)}</strong>: no kit ele economiza{" "}
-                        <strong>{formatarPreco(Math.max(0, c.economiaClienteCentavos))}</strong> ({pontos(c.descontoPercentual)}%) e
-                        você {ganho >= 0 ? "ganha" : "perde"} <strong>{formatarPreco(Math.abs(ganho))}</strong>{" "}
+                        <strong>{formatarPreco(c.economiaPorPecaCentavos)} por peça</strong> (
+                        {formatarPreco(c.economiaClienteCentavos)} no pedido, {pontos(c.descontoPercentual)}%) e você{" "}
+                        {ganho >= 0 ? "ganha" : "perde"} <strong>{formatarPreco(Math.abs(ganho))}</strong>{" "}
                         {ganho >= 0 ? "a mais" : "a menos"} que vendendo peça a peça.
                       </p>
                     );

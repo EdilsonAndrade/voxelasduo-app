@@ -93,6 +93,28 @@ describe("kit repartindo a economia das peças (specs/041)", () => {
     expect(s.shopee!.cheioCentavos % 100).toBe(90);
   });
 
+  it("ganho por peça pedido manda no preço: o kit rende o separado + esse ganho em cada peça", () => {
+    const refs = separado();
+    const s = sugerirPrecosVariacao(custoKit, 30, { ...config, kitGanhoExtraPorPecaCentavos: 100 }, refs);
+    const site = s.comparacao.site!;
+    // 3 peças × R$ 1,00 a mais, com a folga do arredondamento para ,90.
+    expect(site.lucroKitCentavos - site.lucroSeparadoCentavos).toBeGreaterThanOrEqual(300);
+    expect(site.lucroKitCentavos - site.lucroSeparadoCentavos).toBeLessThan(400);
+  });
+
+  it("quanto menor o ganho pedido, mais o cliente economiza por peça", () => {
+    const refs = separado();
+    const caro = sugerirPrecosVariacao(custoKit, 30, { ...config, kitGanhoExtraPorPecaCentavos: 300 }, refs);
+    const barato = sugerirPrecosVariacao(custoKit, 30, { ...config, kitGanhoExtraPorPecaCentavos: 50 }, refs);
+    expect(barato.comparacao.site!.economiaPorPecaCentavos).toBeGreaterThan(caro.comparacao.site!.economiaPorPecaCentavos);
+    expect(barato.siteCentavos!).toBeLessThan(caro.siteCentavos!);
+  });
+
+  it("ganho exagerado deixa o kit mais caro que separado e marca o aviso", () => {
+    const s = sugerirPrecosVariacao(custoKit, 30, { ...config, kitGanhoExtraPorPecaCentavos: 10000 }, separado());
+    expect(s.comparacao.site!.maisCaroQueSeparado).toBe(true);
+  });
+
   it("peça sem preço no canal desliga a comparação daquele canal", () => {
     const refs = referenciasSeparado([{ ...peca, precoSiteCentavos: null }], 30, config);
     expect(refs.site).toBeNull();
