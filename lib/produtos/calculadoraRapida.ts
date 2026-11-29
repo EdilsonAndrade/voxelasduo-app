@@ -84,6 +84,40 @@ export function faixaDoPreco(faixas: FaixaTaxa[], precoCentavos: number): FaixaT
   return faixas.find((f) => f.ateCentavos === null || precoCentavos <= f.ateCentavos) ?? faixas[faixas.length - 1];
 }
 
+/** O que sobra do preço depois da comissão da faixa e dos percentuais que saem junto (anúncio, imposto). */
+function sobraDoPreco(precoCentavos: number, faixas: FaixaTaxa[], percentualExtra: number): number {
+  const faixa = faixaDoPreco(faixas, precoCentavos);
+  return precoCentavos - Math.round((precoCentavos * (faixa.percentual + percentualExtra)) / 100) - faixa.fixaCentavos;
+}
+
+/**
+ * Logo acima do teto de uma faixa existe uma zona morta: a taxa fixa da faixa
+ * seguinte sobe mais do que a comissão cai, então vender no teto da faixa
+ * anterior deixa MAIS lucro e o cliente ainda paga MENOS. Na tabela da Shopee
+ * de 2026 isso acontece de R$ 80,00 a R$ 87,77 (dominados por R$ 79,99), de
+ * R$ 100,00 a R$ 104,63 (por R$ 99,99) e de R$ 200,00 a R$ 206,95 (por
+ * R$ 199,99). Quando o preço calculado cai numa dessas zonas, o teto é o
+ * preço melhor para os dois lados (specs/041).
+ */
+export function fugirDaZonaMorta(precoCentavos: number, faixas: FaixaTaxa[], percentualExtra = 0): number {
+  // Sem faixas (taxa única) não existe teto, logo não existe zona morta.
+  if (faixas.length === 0) return precoCentavos;
+  let melhorPreco = precoCentavos;
+  let melhorSobra = sobraDoPreco(precoCentavos, faixas, percentualExtra);
+
+  for (const faixa of faixas) {
+    const teto = faixa.ateCentavos;
+    if (teto === null || teto >= precoCentavos) continue;
+    const sobra = sobraDoPreco(teto, faixas, percentualExtra);
+    // Empate vale a troca: mesmo lucro para você, preço menor para o cliente.
+    if (sobra > melhorSobra || (sobra === melhorSobra && teto < melhorPreco)) {
+      melhorPreco = teto;
+      melhorSobra = sobra;
+    }
+  }
+  return melhorPreco;
+}
+
 /**
  * Menor preço que paga custo + taxa da faixa + anúncio + imposto (% do preço) e ainda deixa
  * `margemPrecoPercentual` do preço de lucro: `(custo + fixa) / (1 − taxa% − anúncio% − imposto% − margem%)`.
@@ -106,7 +140,9 @@ export function calcularPrecoPorMargem(entrada: {
     const divisor = 1 - (faixa.percentual + anuncioPercentual + impostoPercentual + margemPrecoPercentual) / 100;
     if (divisor > 0) {
       const preco = Math.max(Math.ceil((custoCentavos + faixa.fixaCentavos) / divisor), pisoCentavos);
-      if (faixa.ateCentavos === null || preco <= faixa.ateCentavos) return preco;
+      if (faixa.ateCentavos === null || preco <= faixa.ateCentavos) {
+        return fugirDaZonaMorta(preco, faixas, anuncioPercentual + impostoPercentual);
+      }
     }
     if (faixa.ateCentavos === null) return null;
     pisoCentavos = faixa.ateCentavos + 1;
@@ -261,7 +297,9 @@ export function calcularPrecoPorLucro(entrada: {
     const divisor = 1 - (faixa.percentual + anuncioPercentual + impostoPercentual) / 100;
     if (divisor > 0) {
       const preco = Math.max(Math.ceil((custoCentavos + faixa.fixaCentavos + lucroAlvoCentavos) / divisor), pisoCentavos);
-      if (faixa.ateCentavos === null || preco <= faixa.ateCentavos) return preco;
+      if (faixa.ateCentavos === null || preco <= faixa.ateCentavos) {
+        return fugirDaZonaMorta(preco, faixas, anuncioPercentual + impostoPercentual);
+      }
     }
     if (faixa.ateCentavos === null) return null;
     pisoCentavos = faixa.ateCentavos + 1;
@@ -354,14 +392,19 @@ export function calcularKit(entrada: {
       ? null
       : precoSeparadoCentavos - Math.round((economiaCentavos * Math.min(100, Math.max(0, entrada.repasseClientePercentual))) / 100);
 
-  const descontoClienteCentavos = precoCentavos === null ? 0 : precoSeparadoCentavos - precoCentavos;
+  // O preço repartido é uma média, não sai de um solver de faixa: pode cair na
+  // zona morta logo acima do teto de uma faixa, onde o teto paga mais a você e
+  // menos ao cliente. Os preços dos solvers já saem fora dela.
+  const precoAjustadoCentavos =
+    precoCentavos === null ? null : fugirDaZonaMorta(precoCentavos, faixas, anuncioPercentual + (impostoPercentual ?? 0));
+  const descontoClienteCentavos = precoAjustadoCentavos === null ? 0 : precoSeparadoCentavos - precoAjustadoCentavos;
 
   return {
     unidades,
     custoPedidoCentavos,
     precoSeparadoCentavos,
     precoLucroIgualCentavos,
-    precoCentavos,
+    precoCentavos: precoAjustadoCentavos,
     economiaCentavos,
     descontoClienteCentavos,
     descontoPercentual: precoSeparadoCentavos > 0 ? (descontoClienteCentavos / precoSeparadoCentavos) * 100 : 0,

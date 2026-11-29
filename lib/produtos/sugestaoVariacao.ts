@@ -1,4 +1,4 @@
-import { KIT_REPASSE_PADRAO_PERCENTUAL } from "./calculadoraRapida";
+import { fugirDaZonaMorta, KIT_REPASSE_PADRAO_PERCENTUAL } from "./calculadoraRapida";
 import {
   anuncioCanal,
   calcularPrecoPorLucroCanal,
@@ -269,7 +269,8 @@ function precoCanalSemDesconto(
     const economia = lucroIgual === null ? 0 : Math.max(0, referencia.precoCheioCentavos - lucroIgual);
     repartido = referencia.precoCheioCentavos - Math.round((economia * repasseValido(config)) / 100);
   }
-  const precoCentavos = arredondarPara90Acima(Math.max(repartido, porMargem));
+  // O ,90 é cosmético; fugir da zona morta da faixa vale mais, então vem depois.
+  const precoCentavos = fugirDaZonaMorta(arredondarPara90Acima(Math.max(repartido, porMargem)), taxa.faixas ?? [], taxa.anuncioPercentual ?? 0);
 
   return { precoCentavos, comparacao: comparar(referencia, precoCentavos, lucroNoPreco(taxa, custoCentavos, precoCentavos)) };
 }
@@ -336,6 +337,13 @@ export function sugerirPrecosVariacao(
       descontoShopeePercentual,
       config
     );
+    // Na Shopee quem decide a faixa é o preço pago, não o cheio: se o pago cair
+    // na zona morta, o teto da faixa paga mais a você e menos ao cliente.
+    const pagoMelhor = fugirDaZonaMorta(shopee.pagoCentavos, config.shopee.faixas ?? [], config.shopee.anuncioPercentual ?? 0);
+    if (pagoMelhor < shopee.pagoCentavos) {
+      const fator = 1 - (descontoShopeePercentual + (config.cupomLoja?.percentual ?? 0)) / 100;
+      if (fator > 0) shopee = simularShopee(arredondarPara90Acima(Math.ceil(pagoMelhor / fator)), custoCentavos, descontoShopeePercentual, config);
+    }
     comparacaoShopee = comparar(referenciaShopee, shopee.pagoCentavos, shopee.lucroCentavos);
   }
 

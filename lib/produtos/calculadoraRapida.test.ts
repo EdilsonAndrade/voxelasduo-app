@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   calcularCustoKit,
+  fugirDaZonaMorta,
   calcularCustoMaximo,
   calcularKit,
   calcularPrecoPorLucro,
@@ -160,6 +161,31 @@ describe("concorrente e kit", () => {
   });
 });
 
+describe("fugirDaZonaMorta", () => {
+  const faixas = FAIXAS_SHOPEE_2026;
+
+  it("troca um preço da zona morta pelo teto da faixa: mais lucro e cliente pagando menos", () => {
+    // R$ 102,79 paga 14% + R$ 20,00 e sobra R$ 68,40; R$ 99,99 paga 14% + R$ 16,00 e sobra R$ 69,99.
+    expect(fugirDaZonaMorta(10279, faixas)).toBe(9999);
+    expect(fugirDaZonaMorta(8500, faixas)).toBe(7999);
+    expect(fugirDaZonaMorta(20500, faixas)).toBe(19999);
+  });
+
+  it("mantém o preço quando ele já paga a conta da faixa nova", () => {
+    expect(fugirDaZonaMorta(9203, faixas)).toBe(9203);
+    expect(fugirDaZonaMorta(12848, faixas)).toBe(12848);
+    expect(fugirDaZonaMorta(1650, faixas)).toBe(1650);
+  });
+
+  it("com anúncio e imposto por cima, a zona morta continua valendo", () => {
+    expect(fugirDaZonaMorta(10279, faixas, 20)).toBe(9999);
+  });
+
+  it("taxa sem faixas não tem zona morta", () => {
+    expect(fugirDaZonaMorta(10279, faixaUnica(20, 400))).toBe(10279);
+  });
+});
+
 describe("calcularPrecoPorLucro", () => {
   it("devolve o preço que deixa exatamente o lucro pedido em reais", () => {
     const faixas = faixaUnica(20, 400);
@@ -260,6 +286,30 @@ describe("calcularKit", () => {
     const k = calcularKit({ ...base, unidades: 4, lucroAvulsoCentavos, repasseClientePercentual: 50, ganhoExtraPorPecaCentavos: 5000 });
     expect(k.maisCaroQueSeparado).toBe(true);
     expect(k.descontoPorPecaCentavos).toBeLessThan(0);
+  });
+
+  it("o preço repartido foge da zona morta da Shopee", () => {
+    // Peça R$ 2,60 (embalagem R$ 0,50), avulso R$ 16,50 na Shopee: o Kit 6
+    // repartido meio a meio cairia na zona morta logo acima de R$ 79,99.
+    const faixas = FAIXAS_SHOPEE_2026;
+    const lucroAvulso = detalharVenda({ precoCentavos: 1650, faixas, custoCentavos: 260, anuncioPercentual: 0 }).lucroCentavos;
+    const kit = calcularKit({
+      unidades: 6,
+      custoUnidadeCentavos: 260,
+      embalagemCentavos: 50,
+      custoVendaCentavos: 0,
+      precoAvulsoCentavos: 1650,
+      lucroAvulsoCentavos: lucroAvulso,
+      faixas,
+      anuncioPercentual: 0,
+      repasseClientePercentual: 50,
+    });
+    expect(kit.precoCentavos).toBe(7999);
+
+    // No teto da faixa você ganha mais e o cliente paga menos que na zona morta.
+    const noTeto = detalharVenda({ precoCentavos: 7999, faixas, custoCentavos: kit.custoPedidoCentavos, anuncioPercentual: 0 });
+    const naZona = detalharVenda({ precoCentavos: 8400, faixas, custoCentavos: kit.custoPedidoCentavos, anuncioPercentual: 0 });
+    expect(noTeto.lucroCentavos).toBeGreaterThan(naZona.lucroCentavos);
   });
 
   it("sem embalagem e sem taxa fixa o kit quase não tem economia (só o arredondamento da comissão)", () => {
