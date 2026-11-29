@@ -13,6 +13,7 @@ import {
   detalharVenda,
 } from "@/lib/produtos/calculadoraRapida";
 import type { ResultadoCalculadora, ResultadoCanal } from "@/lib/produtos/resultadoCalculadora";
+import { calcularVerbaDesconto, descontoMaximoNoPiso, type CupomLoja } from "@/lib/produtos/verbaDesconto";
 import { formatarAcos, formatarRoas, reais } from "./formato";
 
 /**
@@ -350,21 +351,46 @@ export function ConcorrenteCanal({
   );
 }
 
-/** Avulso no preço praticado e kits 2/3/4 pela margem, com bruto e líquido no mês. */
+/** Avulso no preço praticado e kits 2/3/4 pela margem, com bruto e líquido no mês — a preço cheio e no desconto máximo. */
 export function KitsCanal({
   r,
   res,
   anuncio,
   verbaCentavos,
+  pisoPercentual,
+  cupomLoja,
 }: {
   r: ResultadoCanal;
   res: ResultadoCalculadora;
   anuncio: AnuncioCalculadoraValores;
   verbaCentavos: number;
+  /** Piso de lucro (% do preço) que limita o desconto de cada linha. */
+  pisoPercentual: number;
+  /** Cupom de loja do canal (só Shopee) — entra no preço pago em todas as linhas. */
+  cupomLoja: CupomLoja | null;
 }) {
   if (!res.custo || r.precoCentavos === null) return null;
   const verba = anuncio.modo === "bolso" && r.canal.canal !== "direta" ? verbaCentavos : 0;
   const linhas = [{ unidades: 1, custoPedido: r.custoPedidoCentavos, preco: r.precoCentavos as number | null }, ...precosKits(r, res)];
+
+  // Cada kit é um anúncio com custo próprio, então tem o seu próprio desconto máximo até o piso.
+  const detalhes = linhas.flatMap((k) => {
+    if (k.preco === null) return [];
+    const base = { faixas: r.canal.faixas, custoCentavos: k.custoPedido, anuncioPercentual: r.anuncioPercentual, impostoPercentual: res.impostoPercentual };
+    const lucroEm = (precoCentavos: number) => detalharVenda({ ...base, precoCentavos }).lucroCentavos;
+    const maximo = descontoMaximoNoPiso(calcularVerbaDesconto({ precoCentavos: k.preco, pisoPercentual, cupomLoja, lucroEm }), lucroEm);
+    return [
+      {
+        unidades: k.unidades,
+        preco: k.preco,
+        rotulo: k.unidades === 1 ? "Avulso" : `Kit ${k.unidades}`,
+        lucroPedido: lucroEm(k.preco),
+        pedidosMes: Math.floor(res.pecasMes / k.unidades),
+        maximo,
+      },
+    ];
+  });
+  const temDesconto = detalhes.some((d) => d.maximo !== null && d.maximo.precoFinalCentavos < d.preco);
 
   return (
     <div className={calc.kits}>
@@ -385,27 +411,18 @@ export function KitsCanal({
             </tr>
           </thead>
           <tbody>
-            {linhas.map((k) => {
-              if (k.preco === null) return null;
-              const lucroPedido = detalharVenda({
-                precoCentavos: k.preco,
-                faixas: r.canal.faixas,
-                custoCentavos: k.custoPedido,
-                anuncioPercentual: r.anuncioPercentual,
-                impostoPercentual: res.impostoPercentual,
-              }).lucroCentavos;
-              const pedidosMes = Math.floor(res.pecasMes / k.unidades);
-              const liquidoMes = lucroPedido * pedidosMes - verba;
+            {detalhes.map((k) => {
+              const liquidoMes = k.lucroPedido * k.pedidosMes - verba;
               return (
                 <tr key={k.unidades}>
-                  <th scope="row">{k.unidades === 1 ? "Avulso" : `Kit ${k.unidades}`}</th>
+                  <th scope="row">{k.rotulo}</th>
                   <td>
                     {reais(k.preco)}
                     {k.unidades > 1 && <span className={calc.cadaUm}>{reais(Math.ceil(k.preco / k.unidades))} cada</span>}
                   </td>
-                  <td>{reais(lucroPedido)}</td>
-                  <td>{reais(Math.round(lucroPedido / k.unidades))}</td>
-                  <td>{reais(k.preco * pedidosMes)}</td>
+                  <td>{reais(k.lucroPedido)}</td>
+                  <td>{reais(Math.round(k.lucroPedido / k.unidades))}</td>
+                  <td>{reais(k.preco * k.pedidosMes)}</td>
                   <td className={liquidoMes < 0 ? calc.roasPrejuizo : undefined}>
                     <strong>{reais(liquidoMes)}</strong>
                   </td>
@@ -415,6 +432,66 @@ export function KitsCanal({
           </tbody>
         </table>
       </div>
+
+      {temDesconto && (
+        <div className={calc.kitsDesconto}>
+          <strong>O mesmo, no desconto máximo (até o piso de {pisoPercentual.toFixed(0)}%)</strong>
+          <span className={styles.mlLinkAviso}>
+            Cada anúncio tem o seu desconto máximo{cupomLoja ? ", já somado o cupom de loja" : ""}. É o pior caso: tudo vendido em promoção.
+          </span>
+          <div className={calc.tabelaKitsRolagem}>
+            <table className={calc.tabelaKits}>
+              <thead>
+                <tr>
+                  <th scope="col">Venda</th>
+                  <th scope="col">Cliente paga</th>
+                  <th scope="col">Desconto</th>
+                  <th scope="col">Lucro / pedido</th>
+                  <th scope="col">Lucro / peça</th>
+                  <th scope="col">Bruto no mês</th>
+                  <th scope="col">Líquido no mês</th>
+                </tr>
+              </thead>
+              <tbody>
+                {detalhes.map((k) => {
+                  if (k.maximo === null) {
+                    return (
+                      <tr key={k.unidades}>
+                        <th scope="row">{k.rotulo}</th>
+                        <td colSpan={6} className={calc.roasPrejuizo}>
+                          Sem espaço para desconto: já está no piso ou abaixo dele.
+                        </td>
+                      </tr>
+                    );
+                  }
+                  const pago = k.maximo.precoFinalCentavos;
+                  const lucroPedido = k.maximo.lucroCentavos;
+                  const liquidoMes = lucroPedido * k.pedidosMes - verba;
+                  return (
+                    <tr key={k.unidades}>
+                      <th scope="row">{k.rotulo}</th>
+                      <td>
+                        {reais(pago)}
+                        {k.unidades > 1 && <span className={calc.cadaUm}>{reais(Math.ceil(pago / k.unidades))} cada</span>}
+                      </td>
+                      <td>
+                        −{k.maximo.descontoPercentual.toFixed(1)}%
+                        <span className={calc.cadaUm}>de {reais(k.preco)}</span>
+                      </td>
+                      <td>{reais(lucroPedido)}</td>
+                      <td>{reais(Math.round(lucroPedido / k.unidades))}</td>
+                      <td>{reais(pago * k.pedidosMes)}</td>
+                      <td className={liquidoMes < 0 ? calc.roasPrejuizo : undefined}>
+                        <strong>{reais(liquidoMes)}</strong>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

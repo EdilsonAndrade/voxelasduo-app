@@ -319,6 +319,16 @@
   color: var(--texto-soft);
 }
 
+/* Segundo quadro dos kits: os mesmos números no desconto máximo (specs/041). */
+.kitsDesconto {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin-top: 0.6rem;
+  padding-top: 0.6rem;
+  border-top: 2px dashed var(--surface-line);
+}
+
 /* Duplicar o cálculo com outro nome (specs/031). */
 .duplicar {
   display: flex;

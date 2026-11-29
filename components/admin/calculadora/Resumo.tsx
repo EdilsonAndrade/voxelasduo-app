@@ -369,7 +369,14 @@ export default function Resumo({
         {aba !== "direta" && (
           <ConcorrenteCanal ehMl={ehMl} r={r} res={res} anuncio={anuncio} precoConcorrenteCentavos={concorrenteCentavos} precoOfertaCentavos={ofertaCentavos} />
         )}
-        <KitsCanal r={r} res={res} anuncio={anuncio} verbaCentavos={verbaCentavos} />
+        <KitsCanal
+          r={r}
+          res={res}
+          anuncio={anuncio}
+          verbaCentavos={verbaCentavos}
+          pisoPercentual={pisoPercentual}
+          cupomLoja={aba === "shopee" ? cupomLoja : null}
+        />
         {aba === "shopee" && r.precoCentavos < 1200 && r.canal.faixas.length > 1 && (
           <span className={styles.fieldWarning}>
             Abaixo de R$ 12 a Shopee cobra uma taxa por item menor (regressiva). A conta usa a padrão, então o lucro real fica um
