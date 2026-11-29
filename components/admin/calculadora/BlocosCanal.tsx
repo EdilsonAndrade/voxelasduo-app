@@ -196,6 +196,39 @@ export function AnuncioCanal({
  * vez e usa uma embalagem só, e essa economia é dividida entre desconto para o
  * cliente e lucro a mais para você — nunca menos lucro por peça que o avulso.
  */
+/**
+ * Botão de copiar o valor de uma célula para colar no painel do canal: copia
+ * só o número no formato brasileiro ("27,94"), sem "R$", que é o que os campos
+ * de preço da Shopee e do Mercado Livre esperam.
+ */
+function Copiar({ centavos, oQue }: { centavos: number; oQue: string }) {
+  const [copiado, setCopiado] = useState(false);
+  const texto = (centavos / 100).toFixed(2).replace(".", ",");
+
+  async function copiar() {
+    try {
+      await navigator.clipboard.writeText(texto);
+      setCopiado(true);
+      window.setTimeout(() => setCopiado(false), 1500);
+    } catch {
+      // Navegador sem permissão de área de transferência: o valor continua na tela.
+      setCopiado(false);
+    }
+  }
+
+  return (
+    <button
+      type="button"
+      className={copiado ? calc.copiarFeito : calc.copiar}
+      onClick={copiar}
+      title={`Copiar ${texto} (${oQue})`}
+      aria-label={`Copiar ${texto}, ${oQue}`}
+    >
+      {copiado ? "✓" : "⧉"}
+    </button>
+  );
+}
+
 /** Tamanhos de kit sempre mostrados; o campo "outro tamanho" acrescenta um. */
 const KITS_PADRAO = [2, 3, 4];
 
@@ -606,7 +639,10 @@ export function KitsCanal({
                     <tr key={k.unidades} className={k.digitado ? calc.kitLinhaDigitada : undefined}>
                       <th scope="row">{k.rotulo}</th>
                       <td>
-                        <strong>{reais(k.preco)}</strong>
+                        <span className={calc.valorCopiavel}>
+                          <strong>{reais(k.preco)}</strong>
+                          <Copiar centavos={k.preco} oQue={`preço cheio do ${k.rotulo}`} />
+                        </span>
                         <span className={calc.cadaUm}>preço cheio do anúncio</span>
                       </td>
                       <td>
@@ -618,7 +654,10 @@ export function KitsCanal({
                         )}
                       </td>
                       <td>
-                        {reais(pago)}
+                        <span className={calc.valorCopiavel}>
+                          {reais(pago)}
+                          <Copiar centavos={pago} oQue={`o que o cliente paga no ${k.rotulo}`} />
+                        </span>
                         {k.unidades > 1 && <span className={calc.cadaUm}>{reais(Math.ceil(pago / k.unidades))} cada</span>}
                       </td>
                       <td>{reais(lucroPedido)}</td>

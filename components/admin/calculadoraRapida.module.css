@@ -319,6 +319,41 @@
   color: var(--texto-soft);
 }
 
+/* Copiar o valor da célula para colar no painel do canal (specs/041). */
+.valorCopiavel {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  justify-content: flex-end;
+}
+
+.copiar,
+.copiarFeito {
+  flex: none;
+  width: 1.4rem;
+  height: 1.4rem;
+  padding: 0;
+  border: 1px solid var(--surface-line);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--texto-soft);
+  font-size: 0.75rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.copiar:hover,
+.copiar:focus-visible {
+  border-color: var(--roxo);
+  color: var(--roxo);
+}
+
+.copiarFeito {
+  border-color: #2f8f52;
+  color: #2f8f52;
+  font-weight: 700;
+}
+
 /* Campo "ver outro tamanho de kit" e a linha que ele acrescenta (specs/041). */
 .kitOutro {
   display: flex;
