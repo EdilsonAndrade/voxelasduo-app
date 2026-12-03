@@ -30,6 +30,7 @@ import { SecaoAds, SecaoConcorrente, SecaoProducao } from "./calculadora/SecoesE
 import { numero, reais } from "./calculadora/formato";
 import { pisoDigitado } from "@/lib/produtos/verbaDesconto";
 import type { InsumoCalculadora } from "@/lib/financeiro/insumos";
+import type { ExtraUsado } from "@/lib/produtos/extrasUsados";
 
 /** Cálculo salvo reaberto na calculadora — ausente = cálculo novo. */
 export interface CalculoInicial {
@@ -63,6 +64,7 @@ export default function CalculadoraRapida({
   produtoVinculado,
   planoImpressaoId,
   insumos = [],
+  extrasUsados = [],
 }: {
   taxasGlobais: TaxasCanaisConfig;
   calculoInicial?: CalculoInicial;
@@ -72,6 +74,8 @@ export default function CalculadoraRapida({
   planoImpressaoId?: string;
   /** Insumos do catálogo (financeiro), para escolher nos custos extras. */
   insumos?: InsumoCalculadora[];
+  /** Custos extras já digitados em outros cálculos, para reaproveitar o preço. */
+  extrasUsados?: ExtraUsado[];
 }) {
   const router = useRouter();
   const [valores, setValores] = useState<CalculadoraValoresV2>(() =>
@@ -401,6 +405,7 @@ export default function CalculadoraRapida({
           alterar={alterarImpressao}
           resumo={custo ? reais(extrasCentavos) : undefined}
           insumos={insumos}
+          extrasUsados={extrasUsados}
         />
         <SecaoPrecificacao
           precificacao={valores.precificacao}

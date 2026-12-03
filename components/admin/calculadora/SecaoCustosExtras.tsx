@@ -6,6 +6,7 @@ import SelectBusca from "../SelectBusca";
 import type { CategoriaExtra, ExtraCalculadora, ImpressaoCalculadora } from "@/lib/models/calculoPreco";
 import type { InsumoCalculadora } from "@/lib/financeiro/insumos";
 import { ROTULO_CATEGORIA } from "@/lib/produtos/custoCalculadora";
+import { chaveDoExtra, precoDoExtra, type ExtraUsado } from "@/lib/produtos/extrasUsados";
 import { Campo, Divisor } from "./campos";
 import Secao from "./Secao";
 import { soNumero } from "./formato";
@@ -24,16 +25,31 @@ export default function SecaoCustosExtras({
   alterar,
   resumo,
   insumos = [],
+  extrasUsados = [],
 }: {
   impressao: ImpressaoCalculadora;
   alterar: (parcial: Partial<ImpressaoCalculadora>) => void;
   resumo?: string;
   /** Insumos do catálogo (financeiro) — custo por unidade pronto para usar. */
   insumos?: InsumoCalculadora[];
+  /** Itens já digitados em outros cálculos, com o preço mais recente. */
+  extrasUsados?: ExtraUsado[];
 }) {
   const extras = impressao.extras;
   const usaLista = extras.length > 0;
   const porId = new Map(insumos.map((i) => [i.id, i]));
+
+  // Um item que já virou insumo do catálogo não aparece duas vezes na lista.
+  const nomesDeInsumo = new Set(insumos.map((i) => chaveDoExtra(i.nome)));
+  const usadosPorChave = new Map(extrasUsados.filter((u) => !nomesDeInsumo.has(u.chave)).map((u) => [u.chave, u]));
+
+  const opcoes = [
+    ...insumos.map((i) => ({ valor: `insumo:${i.id}`, rotulo: `${i.rotulo} · catálogo` })),
+    ...[...usadosPorChave.values()].map((u) => ({
+      valor: `usado:${u.chave}`,
+      rotulo: `${u.item} — ${precoDoExtra(u.precoReais)} · usado em ${u.vezes} ${u.vezes === 1 ? "cálculo" : "cálculos"}`,
+    })),
+  ];
 
   function adicionar(novo: ExtraCalculadora) {
     // O primeiro item leva junto a embalagem do campo simples, para ela não sumir do custo.
@@ -49,10 +65,17 @@ export default function SecaoCustosExtras({
     alterar({ extras: extras.map((e, i) => (i === indice ? { ...e, ...parcial } : e)) });
   }
 
-  function adicionarInsumo(id: string) {
-    const insumo = porId.get(id);
-    if (!insumo) return;
-    adicionar({ item: insumo.nome, quantidade: "1", precoReais: insumo.precoReais, categoria: insumo.categoria, insumoId: insumo.id });
+  /** Opção escolhida na combo: insumo do catálogo ou item já usado em outro cálculo. */
+  function adicionarEscolhido(valor: string) {
+    if (valor.startsWith("insumo:")) {
+      const insumo = porId.get(valor.slice(7));
+      if (insumo) {
+        adicionar({ item: insumo.nome, quantidade: "1", precoReais: insumo.precoReais, categoria: insumo.categoria, insumoId: insumo.id });
+      }
+      return;
+    }
+    const usado = usadosPorChave.get(valor.slice(6));
+    if (usado) adicionar({ item: usado.item, quantidade: "1", precoReais: usado.precoReais, categoria: usado.categoria });
   }
 
   /** Linhas cujo insumo mudou de preço depois do cálculo — o custo salvo fica como estava. */
@@ -67,21 +90,23 @@ export default function SecaoCustosExtras({
         pelas peças da mesa.
       </p>
 
-      {insumos.length > 0 && (
+      {opcoes.length > 0 && (
         <div className={calc.insumos}>
-          <span>Insumo cadastrado:</span>
+          <span>Já cadastrado:</span>
           <span className={calc.insumosSelect}>
             <SelectBusca
-              opcoes={insumos.map((i) => ({ valor: i.id, rotulo: i.rotulo }))}
+              opcoes={opcoes}
               valor=""
-              onChange={adicionarInsumo}
-              placeholder="Escolher insumo…"
-              placeholderBusca="Buscar insumo…"
-              rotuloAcessivel="Adicionar insumo cadastrado aos custos extras"
+              onChange={adicionarEscolhido}
+              placeholder="Escolher item…"
+              placeholderBusca="Buscar item…"
+              rotuloAcessivel="Adicionar item já cadastrado aos custos extras"
               compacto
             />
           </span>
-          <span>Depois diga quantos vão em cada peça.</span>
+          <span>
+            Insumos do catálogo e itens que você já usou em outros cálculos, com o preço. Depois diga quantos vão em cada peça.
+          </span>
         </div>
       )}
 

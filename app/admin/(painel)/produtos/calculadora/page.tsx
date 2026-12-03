@@ -12,6 +12,7 @@ import { totalMinutos } from "@/lib/producao/planosImpressao";
 import { buscarPlano } from "@/lib/producao/planosImpressaoRepository";
 import { normalizarValores } from "@/lib/produtos/calculadoraValores";
 import { buscarCalculoDoProduto, buscarCalculoPreco, listarCalculosPreco } from "@/lib/produtos/calculosPreco";
+import { extrasJaUsados } from "@/lib/produtos/extrasUsados";
 import { calcularCustoProducao } from "@/lib/produtos/custoProducao";
 import { buscarProdutoPorId } from "@/lib/produtos/repository";
 import { buscarVariacao, nomeComVariacao } from "@/lib/produtos/variacoes";
@@ -52,6 +53,8 @@ export default async function CalculadoraPrecoPage({
     listarInsumos(),
   ]);
   const insumos = insumosCadastrados.filter((i) => i.categoria !== "filamento").map(paraCalculadora);
+  // Itens de custo extra digitados em cálculos anteriores, para não redigitar o preço (specs/041).
+  const extrasUsados = extrasJaUsados(calculos);
 
   if (id && !calculo) notFound();
   if (planoParam && !id && !produtoParam) {
@@ -119,6 +122,7 @@ export default async function CalculadoraPrecoPage({
         taxasGlobais={taxasGlobais}
         produtoVinculado={produtoVinculado}
         insumos={insumos}
+        extrasUsados={extrasUsados}
         calculoInicial={
           calculo
             ? {
