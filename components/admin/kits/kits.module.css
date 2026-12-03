@@ -489,3 +489,21 @@
   padding: 2.5rem 1rem;
   color: var(--texto-soft);
 }
+
+/* "Como anunciar": preço cheio, desconto e o que o cliente paga (specs/041). */
+.anunciar {
+  margin-top: 1rem;
+  padding-top: 0.9rem;
+  border-top: 2px dashed var(--surface-line);
+}
+
+.anunciar h3 {
+  margin: 0 0 0.2rem;
+  font-size: 0.95rem;
+}
+
+.anunciarOu {
+  align-self: center;
+  font-size: 0.8rem;
+  color: var(--texto-soft);
+}

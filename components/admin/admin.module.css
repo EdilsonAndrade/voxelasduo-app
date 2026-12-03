@@ -1253,3 +1253,45 @@
   font-size: 1.4rem;
   color: var(--preto);
 }
+
+/* Copiar o valor de um campo para colar no painel do canal (specs/041). */
+.valorCopiavel {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  justify-content: flex-end;
+}
+
+.copiar,
+.copiarFeito,
+.copiarErro {
+  flex: none;
+  width: 1.4rem;
+  height: 1.4rem;
+  padding: 0;
+  border: 1px solid var(--surface-line);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--texto-soft);
+  font-size: 0.75rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.copiar:hover,
+.copiar:focus-visible {
+  border-color: var(--roxo);
+  color: var(--roxo);
+}
+
+.copiarFeito {
+  border-color: #2f8f52;
+  color: #2f8f52;
+  font-weight: 700;
+}
+
+.copiarErro {
+  border-color: #c23a3a;
+  color: #c23a3a;
+  font-weight: 700;
+}

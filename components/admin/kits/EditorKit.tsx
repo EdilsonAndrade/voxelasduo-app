@@ -21,6 +21,8 @@ import {
   type MargemCanal,
 } from "@/lib/kits/precificacaoKit";
 import type { KitDetalhe } from "@/lib/kits/repository";
+import BotaoCopiar from "../BotaoCopiar";
+import { cupomLojaReal } from "@/lib/produtos/verbaDesconto";
 import { calcularCustoProducao } from "@/lib/produtos/custoProducao";
 import { formatarPreco } from "@/lib/produtos/formato";
 import k from "./kits.module.css";
@@ -211,6 +213,10 @@ export default function EditorKit({
   );
   const [precoCentavos, setPrecoCentavos] = useState<number | null>(kitInicial?.precoCentavos ?? null);
   const [precoProprioReais, setPrecoProprioReais] = useState("");
+  // "Como anunciar": o desconto que vai aparecer no anúncio. Dá para digitar o
+  // percentual ou o preço cheio ("de") — um recalcula o outro.
+  const [descontoTexto, setDescontoTexto] = useState("");
+  const [cheioTexto, setCheioTexto] = useState("");
   const [confirmarAbaixoPiso, setConfirmarAbaixoPiso] = useState(false);
   const [desatualizacao, setDesatualizacao] = useState<Desatualizacao[]>(kitInicial?.desatualizacao ?? []);
   const [escolhido, setEscolhido] = useState("");
@@ -240,6 +246,41 @@ export default function EditorKit({
   const margemInvalida = linhas.some((l) => Number.isNaN(margemDaLinha(l)));
   const sugestoes = sugerirFaixas(totais, [...new Set(faixas)].sort((a, b) => a - b), canais, piso);
   const avaliacaoEscolhida = precoCentavos !== null && linhas.length > 0 ? avaliarPreco(precoCentavos, totais, canais, piso) : null;
+
+  /**
+   * O preço escolhido é o que o cliente paga (é nele que a margem é medida).
+   * Para mostrar desconto no anúncio, o "de" tem de ser maior: cheio = pago /
+   * (1 − desconto). O admin digita o desconto OU o cheio; o outro é calculado.
+   */
+  const pagoCentavos = avaliacaoEscolhida?.precoCentavos ?? null;
+  const descontoDigitado = numero(descontoTexto.replace(",", "."));
+  const cheioDigitado = centavosDeReais(cheioTexto);
+  const descontoValido = descontoTexto.trim() !== "" && Number.isFinite(descontoDigitado) && descontoDigitado >= 0 && descontoDigitado < 100;
+  const cheioValido = cheioTexto.trim() !== "" && cheioDigitado !== null && pagoCentavos !== null && cheioDigitado >= pagoCentavos;
+
+  let anuncioCheioCentavos: number | null = pagoCentavos;
+  let anuncioDescontoPercentual = 0;
+  if (pagoCentavos !== null && descontoValido) {
+    anuncioCheioCentavos = Math.ceil(pagoCentavos / (1 - descontoDigitado / 100));
+    anuncioDescontoPercentual = descontoDigitado;
+  } else if (pagoCentavos !== null && cheioValido) {
+    anuncioCheioCentavos = cheioDigitado;
+    anuncioDescontoPercentual = cheioDigitado > 0 ? ((cheioDigitado - pagoCentavos) / cheioDigitado) * 100 : 0;
+  }
+
+  // Shopee: o cupom de loja desconta por cima, então o cliente paga menos e a
+  // margem cai — a mesma conta da calculadora.
+  const cupomLoja =
+    taxasGlobais.cupomLojaPercentual > 0
+      ? { percentual: taxasGlobais.cupomLojaPercentual, tetoCentavos: taxasGlobais.cupomLojaTetoCentavos }
+      : null;
+  const cupomCentavos = anuncioCheioCentavos !== null ? cupomLojaReal(anuncioCheioCentavos, cupomLoja) : 0;
+  const pagoComCupomCentavos = pagoCentavos !== null ? Math.max(0, pagoCentavos - cupomCentavos) : null;
+  const margensComCupom =
+    pagoComCupomCentavos !== null && pagoComCupomCentavos > 0
+      ? margensNoPreco(pagoComCupomCentavos, totais.custoCentavos, canais, piso)
+      : null;
+  const margemShopeeComCupom = margensComCupom?.find((m) => m.canal === "shopee") ?? null;
 
   const opcoesProdutos = produtos
     .filter((p) => !p.deKit)
@@ -939,6 +980,84 @@ export default function EditorKit({
                 </dl>
                 <div className={k.faixas}>
                   <Reguas avaliacao={avaliacaoEscolhida} piso={piso} />
+                </div>
+
+                <div className={k.anunciar}>
+                  <h3>Como anunciar</h3>
+                  <p className={k.cardSub}>
+                    O preço escolhido é o que o cliente paga — é nele que a margem acima é medida. Para mostrar desconto, o anúncio
+                    precisa de um preço cheio maior. Digite o desconto que quer mostrar <em>ou</em> o preço cheio; o outro sai
+                    sozinho.
+                  </p>
+
+                  <div className={k.linha}>
+                    <label className={k.campo} style={{ flex: "0 0 auto" }}>
+                      <span className={k.rotulo}>Desconto a mostrar (%)</span>
+                      <input
+                        className={k.inputCurto}
+                        inputMode="decimal"
+                        placeholder="Ex: 30"
+                        value={descontoTexto}
+                        onChange={(e) => {
+                          setDescontoTexto(e.target.value);
+                          setCheioTexto("");
+                        }}
+                      />
+                    </label>
+                    <span className={k.anunciarOu}>ou</span>
+                    <label className={k.campo} style={{ flex: "0 0 auto" }}>
+                      <span className={k.rotulo}>Preço cheio &quot;de&quot; (R$)</span>
+                      <input
+                        className={k.inputCurto}
+                        inputMode="decimal"
+                        placeholder={pagoCentavos !== null ? (pagoCentavos / 100).toFixed(2) : ""}
+                        value={cheioTexto}
+                        onChange={(e) => {
+                          setCheioTexto(e.target.value);
+                          setDescontoTexto("");
+                        }}
+                      />
+                    </label>
+                  </div>
+
+                  {cheioTexto.trim() !== "" && !cheioValido && (
+                    <p className={k.motivo}>O preço cheio precisa ser igual ou maior que {formatarPreco(pagoCentavos ?? 0)}.</p>
+                  )}
+                  {descontoTexto.trim() !== "" && !descontoValido && <p className={k.motivo}>Informe um desconto de 0 a menos de 100%.</p>}
+
+                  <dl className={k.totais}>
+                    <div className={k.totalDestaque}>
+                      <dt>Digite no anúncio</dt>
+                      <dd>
+                        <span className={styles.valorCopiavel}>
+                          {formatarPreco(anuncioCheioCentavos ?? 0)}
+                          <BotaoCopiar centavos={anuncioCheioCentavos ?? 0} oQue="preço cheio do kit" />
+                        </span>
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>Desconto a dar</dt>
+                      <dd>{anuncioDescontoPercentual > 0 ? `−${formatarPercentual(anuncioDescontoPercentual)}` : "sem desconto"}</dd>
+                    </div>
+                    <div>
+                      <dt>Cliente paga</dt>
+                      <dd>
+                        <span className={styles.valorCopiavel}>
+                          {formatarPreco(pagoCentavos ?? 0)}
+                          <BotaoCopiar centavos={pagoCentavos ?? 0} oQue="o que o cliente paga pelo kit" />
+                        </span>
+                      </dd>
+                    </div>
+                  </dl>
+
+                  {cupomLoja && margemShopeeComCupom && pagoComCupomCentavos !== null && (
+                    <p className={margemShopeeComCupom.abaixoDoPiso ? k.motivo : k.nota}>
+                      Na Shopee o cupom de loja de {formatarPercentual(cupomLoja.percentual)} tira mais{" "}
+                      {formatarPreco(cupomCentavos)}: o cliente paga <strong>{formatarPreco(pagoComCupomCentavos)}</strong> e sobra{" "}
+                      {formatarPreco(margemShopeeComCupom.lucroCentavos)} ({formatarPercentual(margemShopeeComCupom.margemPercentual)})
+                      {margemShopeeComCupom.abaixoDoPiso ? ` — abaixo do piso de ${formatarPercentual(piso)}.` : "."}
+                    </p>
+                  )}
                 </div>
                 {avaliacaoEscolhida.naoEstaEmConta && (
                   <p className={k.motivo}>O kit não sai mais em conta que a soma dos valores dos itens.</p>
