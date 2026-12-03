@@ -30,10 +30,33 @@ export default async function CalculadoraPrecoPage({
 
   // Kit do montador (specs/037): já virou produto = caminho do produto; sem preço = volta ao kit.
   const kitAvulso = !id && !produtoParam && !planoParam && kitParam ? await dadosDoKitParaCalculadora(kitParam) : null;
+  // Kit sem itens ou sem preço não tem o que calcular. Antes isso mandava de
+  // volta para o kit sem dizer nada e parecia que o botão não funcionava;
+  // agora a tela explica o motivo (specs/041).
+  let kitBloqueado: string | null = null;
   if (!id && !produtoParam && !planoParam && kitParam) {
     if (!kitAvulso) notFound();
     if (kitAvulso.detalhe.produtoId) redirect(`/admin/produtos/calculadora?produto=${kitAvulso.detalhe.produtoId}`);
-    if (!kitAvulso.custoProducao || kitAvulso.detalhe.precoCentavos === null) redirect(`/admin/kits/${kitParam}`);
+    if (!kitAvulso.custoProducao) kitBloqueado = "o kit está sem itens";
+    else if (kitAvulso.detalhe.precoCentavos === null) kitBloqueado = "o kit ainda não tem um preço escolhido e salvo";
+  }
+
+  if (kitBloqueado && kitParam) {
+    return (
+      <div className="container">
+        <div className={styles.bar}>
+          <h1>Calculadora de preço</h1>
+        </div>
+        <p className={styles.fieldError}>
+          Não dá para abrir este kit na calculadora: {kitBloqueado}.
+        </p>
+        <p>
+          <Link href={`/admin/kits/${kitParam}`} className={styles.btnPrimary}>
+            Voltar ao kit e resolver
+          </Link>
+        </p>
+      </div>
+    );
   }
 
   // Vindo de um produto: reabre o cálculo dele, se já houver; senão começa um com os dados do cadastro.

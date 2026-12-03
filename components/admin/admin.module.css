@@ -1295,3 +1295,13 @@
   color: #c23a3a;
   font-weight: 700;
 }
+
+/* Botão desativado parecia igual ao ativo: clicar não fazia nada e ninguém
+   entendia por quê. Agora ele se mostra desativado (specs/041). */
+.btnPrimary:disabled,
+.btnGhost:disabled,
+.btnDanger:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  filter: grayscale(0.4);
+}

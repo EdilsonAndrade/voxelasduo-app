@@ -1079,7 +1079,13 @@ export default function EditorKit({
               <button type="button" className={styles.btnPrimary} onClick={() => salvar()} disabled={!podeSalvar}>
                 {salvando ? "Salvando…" : "Salvar kit"}
               </button>
-              <button type="button" className={styles.btnGhost} onClick={gerarProduto} disabled={!salvoEPrecificado || gerandoProduto}>
+              <button
+                type="button"
+                className={styles.btnGhost}
+                onClick={gerarProduto}
+                disabled={!salvoEPrecificado || gerandoProduto}
+                title={motivoAcoes ?? undefined}
+              >
                 {gerandoProduto ? "Gerando…" : produtoDoKitId ? "Atualizar produto do kit" : "Criar produto do kit"}
               </button>
               {salvoEPrecificado ? (
@@ -1087,12 +1093,12 @@ export default function EditorKit({
                   Levar para a calculadora
                 </Link>
               ) : (
-                <button type="button" className={styles.btnGhost} disabled>
+                <button type="button" className={styles.btnGhost} disabled title={motivoAcoes ?? undefined}>
                   Levar para a calculadora
                 </button>
               )}
             </div>
-            {motivoAcoes && <p className={k.nota}>{motivoAcoes}</p>}
+            {motivoAcoes && <p className={k.motivoAcoes}>⚠ {motivoAcoes}</p>}
             {produtoDoKitId && (
               <p className={k.nota}>
                 <Link href={`/admin/produtos/${produtoDoKitId}/editar`}>Abrir produto do kit</Link>

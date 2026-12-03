@@ -507,3 +507,14 @@
   font-size: 0.8rem;
   color: var(--texto-soft);
 }
+
+/* Por que os botões de produto/calculadora estão desativados (specs/041). */
+.motivoAcoes {
+  margin: 0.6rem 0 0;
+  padding: 0.45rem 0.6rem;
+  border-left: 3px solid var(--laranja);
+  border-radius: 0 8px 8px 0;
+  background: color-mix(in srgb, var(--laranja) 10%, transparent);
+  font-size: 0.82rem;
+  font-weight: 600;
+}
