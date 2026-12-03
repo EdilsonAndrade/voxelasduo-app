@@ -282,6 +282,20 @@ export default function EditorKit({
       : null;
   const margemShopeeComCupom = margensComCupom?.find((m) => m.canal === "shopee") ?? null;
 
+  /**
+   * "Margem %" aqui é ganho sobre o CUSTO (custo × 1,45), não margem sobre o
+   * preço como no resto do app. Com custo baixo isso derruba o valor do item
+   * para bem abaixo do preço avulso dele, a soma afunda e toda faixa de preço
+   * fica abaixo do custo do kit — sem nenhum aviso. Estes dois sinais mostram
+   * isso na hora (specs/041).
+   */
+  const itensAbaixoDoAvulso = linhas.filter((l) => {
+    const margem = margemDaLinha(l);
+    if (margem === null || Number.isNaN(margem) || l.valores.custoCentavos === null) return false;
+    return Math.round(l.valores.custoCentavos * (1 + margem / 100)) < l.valores.precoCentavos;
+  });
+  const somaAbaixoDoCusto = linhas.length > 0 && totais.somaAvulsaCentavos < totais.custoCentavos;
+
   const opcoesProdutos = produtos
     .filter((p) => !p.deKit)
     .map((p) => ({ valor: p.id, rotulo: `${p.nome} · ${formatarPreco(p.valores.precoCentavos)}${linhas.some((l) => l.produtoId === p.id) ? " · no kit" : ""}` }));
@@ -693,7 +707,9 @@ export default function EditorKit({
                       <th className={k.num}>Peso</th>
                       <th className={k.num}>Tempo</th>
                       <th className={k.num}>Custo</th>
-                      <th className={k.num}>Margem %</th>
+                      <th className={k.num} title="Ganho em % sobre o CUSTO da peça (custo × 1,45 com 45). Vazio = vale o preço avulso.">
+                        Margem % <small>(sobre o custo)</small>
+                      </th>
                       <th className={k.num}>Valor no kit</th>
                       <th aria-label="Ações" />
                     </tr>
@@ -753,7 +769,7 @@ export default function EditorKit({
                             title={
                               l.valores.custoCentavos === null
                                 ? "Produto sem custo cadastrado: vale o preço avulso."
-                                : "Ganho em % sobre o custo da peça. Vazio = preço avulso."
+                                : `Ganho em % sobre o CUSTO da peça, não sobre o preço: 45 vale ${formatarPreco(Math.round((l.valores.custoCentavos ?? 0) * 1.45))}. Vazio = vale o preço avulso de ${formatarPreco(l.valores.precoCentavos)}.`
                             }
                             aria-label={`Margem de ${l.valores.nome}, em % sobre o custo`}
                             aria-invalid={Number.isNaN(margemDaLinha(l))}
@@ -873,6 +889,20 @@ export default function EditorKit({
                 <dd>{formatarTempo(totais.tempoMinutos)}</dd>
               </div>
             </dl>
+            {somaAbaixoDoCusto && (
+              <p className={k.motivoAcoes}>
+                ⚠ A soma dos valores ({formatarPreco(totais.somaAvulsaCentavos)}) está abaixo do custo do kit (
+                {formatarPreco(totais.custoCentavos)}): qualquer preço daqui dá prejuízo e as faixas ficam bloqueadas. Apague a
+                &quot;Margem %&quot; dos itens para usar o preço avulso deles, ou reveja a embalagem do kit.
+              </p>
+            )}
+            {!somaAbaixoDoCusto && itensAbaixoDoAvulso.length > 0 && (
+              <p className={k.motivoAcoes}>
+                ⚠ {itensAbaixoDoAvulso.length === 1 ? "Um item vale" : `${itensAbaixoDoAvulso.length} itens valem`} menos no kit do
+                que vendido sozinho ({itensAbaixoDoAvulso.map((l) => l.valores.nome).join(", ")}). A &quot;Margem %&quot; é ganho
+                sobre o custo, não sobre o preço: apague para o item valer o preço avulso.
+              </p>
+            )}
             {(totais.pesoIncompleto || totais.tempoIncompleto || totais.custoIncompleto) && (
               <p className={k.nota}>
                 Incompleto: algum item está sem{" "}
