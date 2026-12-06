@@ -64,6 +64,47 @@ export function menorCheioParaUmAnuncio(maiorCentavos: number, limite = LIMITE_V
 }
 
 /**
+ * Escada de tamanhos para encher um anúncio: um anúncio com uma variação só
+ * não ajuda ninguém a subir de kit. Dada a variação mais cara, devolve os
+ * tamanhos que cabem junto com ela no limite (preço ≥ maior ÷ limite),
+ * espalhados para o comprador ver degraus — é o 5/15/30 que a concorrência usa.
+ *
+ * `candidatas` são todos os tamanhos possíveis com o preço já calculado.
+ * Devolve sempre a mais cara; `[]` se ela não estiver entre as candidatas.
+ */
+export function sugerirEscadaDoAnuncio(
+  candidatas: VariacaoAnuncio[],
+  maiorCentavos: number,
+  degraus = 3,
+  limite = LIMITE_VARIACAO_SHOPEE
+): VariacaoAnuncio[] {
+  const maior = candidatas.find((c) => c.precoCentavos === maiorCentavos);
+  if (!maior || degraus < 1) return [];
+
+  const piso = menorCheioParaUmAnuncio(maiorCentavos, limite);
+  const elegiveis = candidatas
+    .filter((c) => c.precoCentavos >= piso && c.precoCentavos < maiorCentavos)
+    .sort((a, b) => a.precoCentavos - b.precoCentavos);
+  if (elegiveis.length === 0 || degraus === 1) return [maior];
+
+  const escolhidas = [elegiveis[0]];
+  // Degraus do meio pela média geométrica: espaçamento parecido aos olhos.
+  for (let i = 1; i < degraus - 1 && escolhidas.length < elegiveis.length; i += 1) {
+    const alvo = Math.sqrt(escolhidas[escolhidas.length - 1].precoCentavos * maiorCentavos);
+    const proxima = elegiveis
+      .filter((c) => !escolhidas.includes(c))
+      .reduce<VariacaoAnuncio | null>(
+        (melhor, c) => (melhor === null || Math.abs(c.precoCentavos - alvo) < Math.abs(melhor.precoCentavos - alvo) ? c : melhor),
+        null
+      );
+    if (!proxima) break;
+    escolhidas.push(proxima);
+  }
+
+  return [...escolhidas, maior].sort((a, b) => a.unidades - b.unidades);
+}
+
+/**
  * Desconto que a variação mais barata precisaria mostrar para, com o preço
  * cheio inflado, o cliente continuar pagando o mesmo. `null` = o preço cheio
  * já é maior que o necessário (não precisa inflar nada).

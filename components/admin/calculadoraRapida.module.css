@@ -331,25 +331,39 @@
 
 .listaAnuncios li {
   display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0.2rem 0.5rem;
+  flex-direction: column;
+  gap: 0.25rem;
   padding: 0.35rem 0.5rem;
   border-radius: 8px;
   background: var(--surface);
   font-size: 0.8rem;
 }
 
-.listaAnuncios li > strong {
+.anuncioLinha {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.2rem 0.5rem;
+}
+
+.anuncioLinha > strong {
   color: var(--roxo);
 }
 
-.listaAnuncios li > em {
+.anuncioLinha > em {
   margin-left: auto;
   font-style: normal;
   font-size: 0.72rem;
   color: var(--texto-soft);
   font-variant-numeric: tabular-nums;
+}
+
+.anuncioEscada {
+  padding-left: 0.6rem;
+  border-left: 2px solid var(--turquesa);
+  font-size: 0.74rem;
+  line-height: 1.45;
+  color: var(--texto-soft);
 }
 
 /* Aviso do degrau de faixa: o kit passou do teto e piorou por peça (specs/041). */

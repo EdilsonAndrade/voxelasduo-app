@@ -20,6 +20,7 @@ import {
   descontoParaCheioInflado,
   LIMITE_VARIACAO_SHOPEE,
   menorCheioParaUmAnuncio,
+  sugerirEscadaDoAnuncio,
 } from "@/lib/produtos/anuncioShopee";
 import type { ResultadoCalculadora, ResultadoCanal } from "@/lib/produtos/resultadoCalculadora";
 import { calcularVerbaDesconto, descontoMaximoNoPiso, simularDesconto, type CupomLoja } from "@/lib/produtos/verbaDesconto";
@@ -490,6 +491,19 @@ export function KitsCanal({
   const avulsoPago = detalhes[0]?.maximo?.precoFinalCentavos ?? detalhes[0]?.preco ?? 0;
   const descontoInflado = descontoParaCheioInflado(avulsoPago, cheioParaUmSo);
   const nomeDaLinha = (unidades: number) => (unidades === 1 ? "Avulso" : `Kit ${unidades}`);
+
+  /**
+   * Anúncio com uma ou duas variações não ajuda ninguém a subir de kit. Para
+   * esses, calcula o preço de TODO tamanho até o maior e sugere uma escada que
+   * cabe no limite — o 5/15/30 que a concorrência usa.
+   */
+  const maiorKit = detalhes.reduce((maior, k) => Math.max(maior, k.unidades), 1);
+  const candidatas =
+    ehShopee && grupos.some((g) => g.variacoes.length < 3)
+      ? precosKits(r, res, Array.from({ length: Math.max(0, Math.min(maiorKit, KIT_MAXIMO) - 1) }, (_, i) => i + 2))
+          .flatMap((kit) => (kit.precoCentavos === null ? [] : [{ unidades: kit.unidades, precoCentavos: kit.precoCentavos }]))
+      : [];
+  const escadaDoGrupo = (maiorCentavos: number) => sugerirEscadaDoAnuncio(candidatas, maiorCentavos);
   const repasse = res.kitRepasseClientePercentual;
   const ganhoExtra = res.kitGanhoExtraPorPecaCentavos;
 
@@ -638,15 +652,32 @@ export function KitsCanal({
                 Não cabe num anúncio só ({(maiorCheio / (grupos[0]?.menorCentavos || 1)).toFixed(2)}×). Divida assim:
               </span>
               <ul className={calc.listaAnuncios}>
-                {grupos.map((g, i) => (
-                  <li key={g.menorCentavos}>
-                    <strong>Anúncio {i + 1}</strong>
-                    <span>{g.variacoes.map((v) => nomeDaLinha(v.unidades)).join(" · ")}</span>
-                    <em>
-                      {reais(g.menorCentavos)} a {reais(g.maiorCentavos)} · {g.razao.toFixed(2)}×
-                    </em>
-                  </li>
-                ))}
+                {grupos.map((g, i) => {
+                  const escada = g.variacoes.length < 3 ? escadaDoGrupo(g.maiorCentavos) : [];
+                  const novos = escada.filter((e) => !g.variacoes.some((v) => v.unidades === e.unidades));
+                  const razaoEscada =
+                    escada.length > 1 ? escada[escada.length - 1].precoCentavos / escada[0].precoCentavos : null;
+                  return (
+                    <li key={g.menorCentavos}>
+                      <span className={calc.anuncioLinha}>
+                        <strong>Anúncio {i + 1}</strong>
+                        <span>{g.variacoes.map((v) => nomeDaLinha(v.unidades)).join(" · ")}</span>
+                        <em>
+                          {reais(g.menorCentavos)} a {reais(g.maiorCentavos)} · {g.razao.toFixed(2)}×
+                        </em>
+                      </span>
+                      {novos.length > 0 && razaoEscada !== null && (
+                        <span className={calc.anuncioEscada}>
+                          Sozinho ele não faz ninguém subir de kit. Monte assim:{" "}
+                          <b>{escada.map((e) => nomeDaLinha(e.unidades)).join(" · ")}</b> ({reais(escada[0].precoCentavos)} a{" "}
+                          {reais(escada[escada.length - 1].precoCentavos)} · {razaoEscada.toFixed(2)}×). Digite{" "}
+                          {novos.map((e) => `${nomeDaLinha(e.unidades)} em ${reais(e.precoCentavos)}`).join(" e ")} no campo acima
+                          para ver a conta de cada um.
+                        </span>
+                      )}
+                    </li>
+                  );
+                })}
               </ul>
               {descontoInflado !== null && (
                 <span className={styles.mlLinkAviso}>

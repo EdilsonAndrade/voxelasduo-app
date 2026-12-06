@@ -3,6 +3,7 @@ import {
   agruparPorLimiteShopee,
   descontoParaCheioInflado,
   menorCheioParaUmAnuncio,
+  sugerirEscadaDoAnuncio,
 } from "./anuncioShopee";
 
 /** Caso real do Kit Chaveiro São Miguel: a Shopee recusou por passar de 4×. */
@@ -72,5 +73,39 @@ describe("descontoParaCheioInflado", () => {
   it("devolve null quando não precisa inflar", () => {
     expect(descontoParaCheioInflado(4000, 3775)).toBeNull();
     expect(descontoParaCheioInflado(754, 0)).toBeNull();
+  });
+});
+
+describe("sugerirEscadaDoAnuncio", () => {
+  // Mesma progressão do chaveiro: avulso R$ 9,92 e ~R$ 4,58 por peça a mais.
+  const candidatas = [
+    ...Array.from({ length: 28 }, (_, i) => ({ unidades: i + 2, precoCentavos: 992 + (i + 1) * 458 })),
+    { unidades: 30, precoCentavos: 15098 },
+  ];
+
+  it("enche o anúncio do kit grande com degraus que cabem no limite", () => {
+    const escada = sugerirEscadaDoAnuncio(candidatas, 15098);
+    expect(escada.map((e) => e.unidades)).toEqual([8, 16, 30]);
+    const razao = escada[escada.length - 1].precoCentavos / escada[0].precoCentavos;
+    expect(razao).toBeLessThanOrEqual(4);
+  });
+
+  it("nenhum degrau fica abaixo do piso do limite", () => {
+    const escada = sugerirEscadaDoAnuncio(candidatas, 15098);
+    for (const degrau of escada) expect(degrau.precoCentavos).toBeGreaterThanOrEqual(15098 / 4);
+  });
+
+  it("respeita quantos degraus foram pedidos", () => {
+    expect(sugerirEscadaDoAnuncio(candidatas, 15098, 2).map((e) => e.unidades)).toEqual([8, 30]);
+    expect(sugerirEscadaDoAnuncio(candidatas, 15098, 1).map((e) => e.unidades)).toEqual([30]);
+  });
+
+  it("sem tamanho elegível devolve só a mais cara", () => {
+    const escada = sugerirEscadaDoAnuncio([{ unidades: 30, precoCentavos: 15098 }], 15098);
+    expect(escada.map((e) => e.unidades)).toEqual([30]);
+  });
+
+  it("devolve vazio quando a mais cara não está entre as candidatas", () => {
+    expect(sugerirEscadaDoAnuncio(candidatas, 999999)).toEqual([]);
   });
 });
