@@ -319,6 +319,39 @@
   color: var(--texto-soft);
 }
 
+/* Em quantos anúncios os kits cabem na Shopee, pela regra dos 4× (specs/041). */
+.listaAnuncios {
+  list-style: none;
+  margin: 0.3rem 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.listaAnuncios li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.2rem 0.5rem;
+  padding: 0.35rem 0.5rem;
+  border-radius: 8px;
+  background: var(--surface);
+  font-size: 0.8rem;
+}
+
+.listaAnuncios li > strong {
+  color: var(--roxo);
+}
+
+.listaAnuncios li > em {
+  margin-left: auto;
+  font-style: normal;
+  font-size: 0.72rem;
+  color: var(--texto-soft);
+  font-variant-numeric: tabular-nums;
+}
+
 /* Aviso do degrau de faixa: o kit passou do teto e piorou por peça (specs/041). */
 .avisoDegrau {
   display: block;

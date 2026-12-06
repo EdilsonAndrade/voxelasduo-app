@@ -15,6 +15,12 @@ import {
   detalharVenda,
   faixaDoPreco,
 } from "@/lib/produtos/calculadoraRapida";
+import {
+  agruparPorLimiteShopee,
+  descontoParaCheioInflado,
+  LIMITE_VARIACAO_SHOPEE,
+  menorCheioParaUmAnuncio,
+} from "@/lib/produtos/anuncioShopee";
 import type { ResultadoCalculadora, ResultadoCanal } from "@/lib/produtos/resultadoCalculadora";
 import { calcularVerbaDesconto, descontoMaximoNoPiso, simularDesconto, type CupomLoja } from "@/lib/produtos/verbaDesconto";
 import { formatarAcos, formatarRoas, reais } from "./formato";
@@ -473,6 +479,17 @@ export function KitsCanal({
   // que é o mais apertado. Empurrar cada kit até o máximo dele derrubaria o
   // preço por peça e faria o kit parecer pior do que é.
   const descontoLoja = detalhes[0]?.maximo?.descontoPercentual ?? null;
+
+  // Regra dos 4× da Shopee: a Shopee compara os preços CHEIOS das variações do
+  // mesmo anúncio. Estourar recusa o anúncio inteiro, então a tabela já diz
+  // onde cortar (specs/041).
+  const ehShopee = r.canal.canal === "shopee";
+  const grupos = ehShopee ? agruparPorLimiteShopee(detalhes.map((k) => ({ unidades: k.unidades, precoCentavos: k.preco }))) : [];
+  const maiorCheio = detalhes.reduce((maior, k) => Math.max(maior, k.preco), 0);
+  const cheioParaUmSo = menorCheioParaUmAnuncio(maiorCheio);
+  const avulsoPago = detalhes[0]?.maximo?.precoFinalCentavos ?? detalhes[0]?.preco ?? 0;
+  const descontoInflado = descontoParaCheioInflado(avulsoPago, cheioParaUmSo);
+  const nomeDaLinha = (unidades: number) => (unidades === 1 ? "Avulso" : `Kit ${unidades}`);
   const repasse = res.kitRepasseClientePercentual;
   const ganhoExtra = res.kitGanhoExtraPorPecaCentavos;
 
@@ -601,6 +618,48 @@ export function KitsCanal({
           ele sai {reais(degrau.linha.porPeca)}, contra {reais(melhorPorPeca)} do {melhorLinha.rotulo}. Para vender kits maiores
           assim mesmo, baixe o &quot;Ganhar a mais por peça no kit&quot; só para eles.
         </span>
+      )}
+
+      {ehShopee && grupos.length > 0 && (
+        <div className={calc.kitsDesconto}>
+          <strong>Em quantos anúncios isto cabe na Shopee</strong>
+          <span className={styles.mlLinkAviso}>
+            A Shopee recusa o anúncio quando o preço cheio da variação mais cara dividido pelo da mais barata passa de{" "}
+            {LIMITE_VARIACAO_SHOPEE}×. Ela compara os preços cheios, não o que o cliente paga.
+          </span>
+
+          {grupos.length === 1 ? (
+            <span className={calc.semaforoVerde}>
+              ✔ Tudo cabe num anúncio só: de {reais(grupos[0].menorCentavos)} a {reais(grupos[0].maiorCentavos)} ({grupos[0].razao.toFixed(2)}×).
+            </span>
+          ) : (
+            <>
+              <span className={calc.semaforoAmarelo}>
+                Não cabe num anúncio só ({(maiorCheio / (grupos[0]?.menorCentavos || 1)).toFixed(2)}×). Divida assim:
+              </span>
+              <ul className={calc.listaAnuncios}>
+                {grupos.map((g, i) => (
+                  <li key={g.menorCentavos}>
+                    <strong>Anúncio {i + 1}</strong>
+                    <span>{g.variacoes.map((v) => nomeDaLinha(v.unidades)).join(" · ")}</span>
+                    <em>
+                      {reais(g.menorCentavos)} a {reais(g.maiorCentavos)} · {g.razao.toFixed(2)}×
+                    </em>
+                  </li>
+                ))}
+              </ul>
+              {descontoInflado !== null && (
+                <span className={styles.mlLinkAviso}>
+                  Para tudo ficar num anúncio só, o menor precisaria ser anunciado por <b>{reais(cheioParaUmSo)}</b> (
+                  {reais(maiorCheio)} ÷ {LIMITE_VARIACAO_SHOPEE}) e levar <b>{descontoInflado.toFixed(1)}% de desconto</b>, para o
+                  cliente continuar pagando {reais(avulsoPago)}. É o que os concorrentes fazem: a comissão é cobrada sobre o que o
+                  cliente paga, não sobre o preço cheio. Acima de uns 70% de desconto a Shopee costuma barrar — aí dividir em dois
+                  anúncios é mais seguro.
+                </span>
+              )}
+            </>
+          )}
+        </div>
       )}
 
       {descontoLoja !== null && descontoLoja > 0 && (
