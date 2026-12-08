@@ -1059,7 +1059,7 @@ export default function ProdutoForm({
 
         <div className={styles.row}>
           <div className={styles.field}>
-            <label htmlFor="custoPrecoImpressora">Preço da impressora (R$)</label>
+            <label htmlFor="custoPrecoImpressora">Preço da impressora (R$) — opcional</label>
             <input
               id="custoPrecoImpressora"
               inputMode="decimal"
@@ -1067,6 +1067,9 @@ export default function ProdutoForm({
               value={valores.custoProducao.precoImpressoraReais}
               onChange={(e) => atualizarCampoCustoProducao("precoImpressoraReais", e.target.value)}
             />
+            <span className={styles.mlLinkAviso}>
+              Para cobrar o desgaste da máquina no custo. Vazio = sem desgaste.
+            </span>
           </div>
           <div className={styles.field}>
             <label htmlFor="custoVidaUtilImpressora">Vida útil da impressora (h)</label>
@@ -1149,8 +1152,10 @@ export default function ProdutoForm({
             <strong>Custo de produção (COGS): R$ {(resultadoCogs.totalCentavos / 100).toFixed(2)}</strong>
             <span className={styles.mlLinkAviso}>
               Filamento: R$ {(resultadoCogs.custoFilamentoCentavos / 100).toFixed(2)} · Energia: R${" "}
-              {(resultadoCogs.custoEnergiaCentavos / 100).toFixed(2)} · Depreciação da impressora: R${" "}
-              {(resultadoCogs.custoDepreciacaoCentavos / 100).toFixed(2)} · Mão de obra: R${" "}
+              {(resultadoCogs.custoEnergiaCentavos / 100).toFixed(2)}{resultadoCogs.custoDepreciacaoCentavos > 0
+                ? ` · Depreciação da impressora: R$ ${(resultadoCogs.custoDepreciacaoCentavos / 100).toFixed(2)}`
+                : ""}{" "}
+              · Mão de obra: R${" "}
               {(resultadoCogs.custoMaoDeObraCentavos / 100).toFixed(2)} · Embalagem: R${" "}
               {(resultadoCogs.custoEmbalagemCentavos / 100).toFixed(2)}
               {resultadoCogs.custoAcessoriosCentavos > 0 &&

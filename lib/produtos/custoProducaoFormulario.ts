@@ -18,6 +18,7 @@ export interface CustoProducaoFormValores {
   margemPerdaPercentual: string;
   /** Opcional — vazio = 0% (EDI-106). */
   taxaFalhaPercentual: string;
+  /** Opcional — vazio = sem desgaste da máquina no custo. */
   precoImpressoraReais: string;
   vidaUtilImpressoraHoras: string;
   consumoEletricoKwh: string;
@@ -42,7 +43,7 @@ export const VAZIO_CUSTO_PRODUCAO: CustoProducaoFormValores = {
   pesoCarreteGramas: "1000",
   margemPerdaPercentual: "",
   taxaFalhaPercentual: "",
-  precoImpressoraReais: "3070.00",
+  precoImpressoraReais: "",
   vidaUtilImpressoraHoras: "4000",
   consumoEletricoKwh: "0.15",
   tarifaEnergiaReais: "0.90",
@@ -63,8 +64,6 @@ export const CAMPOS_CUSTO_PRODUCAO: Array<{
   { chave: "precoCarreteReais", label: "preço do carretel de filamento" },
   { chave: "pesoCarreteGramas", label: "peso do carretel" },
   { chave: "margemPerdaPercentual", label: "margem de perda", permiteZero: true },
-  { chave: "precoImpressoraReais", label: "preço da impressora" },
-  { chave: "vidaUtilImpressoraHoras", label: "vida útil da impressora" },
   { chave: "consumoEletricoKwh", label: "consumo elétrico" },
   { chave: "tarifaEnergiaReais", label: "tarifa de energia" },
   { chave: "valorHoraTrabalhoReais", label: "valor da hora de trabalho" },
@@ -89,6 +88,15 @@ export function camposCustoProducaoFaltando(form: CustoProducaoFormValores): str
       faltando.push(label);
     }
   }
+  const impressora = form.precoImpressoraReais.trim();
+  if (impressora !== "") {
+    const preco = numeroDeTexto(impressora);
+    if (!Number.isFinite(preco) || preco < 0) faltando.push("preço da impressora");
+    else if (preco > 0 && !(numeroDeTexto(form.vidaUtilImpressoraHoras) > 0)) {
+      faltando.push("vida útil da impressora");
+    }
+  }
+
   const falha = form.taxaFalhaPercentual.trim();
   if (falha !== "") {
     const numero = numeroDeTexto(falha);
@@ -111,6 +119,7 @@ export function montarCustoProducao(form: CustoProducaoFormValores): CustoProduc
   if (camposCustoProducaoFaltando(form).length > 0) return null;
 
   const centavos = (texto: string) => Math.round(numeroDeTexto(texto) * 100);
+  const temImpressora = numeroDeTexto(form.precoImpressoraReais || "0") > 0;
 
   return {
     pesoPecaGramas: numeroDeTexto(form.pesoPecaGramas),
@@ -121,8 +130,10 @@ export function montarCustoProducao(form: CustoProducaoFormValores): CustoProduc
     margemPerdaPercentual: numeroDeTexto(form.margemPerdaPercentual),
     taxaFalhaPercentual:
       form.taxaFalhaPercentual.trim() === "" ? 0 : numeroDeTexto(form.taxaFalhaPercentual),
-    precoImpressoraCentavos: centavos(form.precoImpressoraReais),
-    vidaUtilImpressoraHoras: numeroDeTexto(form.vidaUtilImpressoraHoras),
+    // Sem preço da impressora não há desgaste: 1 centavo em 1.000.000 h arredonda
+    // para R$ 0,00 e ainda passa na validação do backend, que exige > 0.
+    precoImpressoraCentavos: temImpressora ? centavos(form.precoImpressoraReais) : 1,
+    vidaUtilImpressoraHoras: temImpressora ? numeroDeTexto(form.vidaUtilImpressoraHoras) : 1_000_000,
     consumoEletricoKwh: numeroDeTexto(form.consumoEletricoKwh),
     tarifaEnergiaCentavos: centavos(form.tarifaEnergiaReais),
     valorHoraTrabalhoCentavos: centavos(form.valorHoraTrabalhoReais),
@@ -137,6 +148,8 @@ export function custoProducaoParaFormulario(custo?: CustoProducao): CustoProduca
   if (!custo) return VAZIO_CUSTO_PRODUCAO;
 
   const reais = (centavos: number) => (centavos / 100).toFixed(2);
+  // Preço simbólico (1 centavo) / vida útil gigante = custo salvo sem desgaste.
+  const semDesgaste = custo.precoImpressoraCentavos <= 1 || custo.vidaUtilImpressoraHoras >= 1_000_000;
 
   return {
     pesoPecaGramas: String(custo.pesoPecaGramas),
@@ -147,8 +160,8 @@ export function custoProducaoParaFormulario(custo?: CustoProducao): CustoProduca
     margemPerdaPercentual: String(custo.margemPerdaPercentual),
     taxaFalhaPercentual:
       custo.taxaFalhaPercentual ? String(custo.taxaFalhaPercentual) : "",
-    precoImpressoraReais: reais(custo.precoImpressoraCentavos),
-    vidaUtilImpressoraHoras: String(custo.vidaUtilImpressoraHoras),
+    precoImpressoraReais: semDesgaste ? "" : reais(custo.precoImpressoraCentavos),
+    vidaUtilImpressoraHoras: semDesgaste ? "4000" : String(custo.vidaUtilImpressoraHoras),
     consumoEletricoKwh: String(custo.consumoEletricoKwh),
     tarifaEnergiaReais: reais(custo.tarifaEnergiaCentavos),
     valorHoraTrabalhoReais: reais(custo.valorHoraTrabalhoCentavos),

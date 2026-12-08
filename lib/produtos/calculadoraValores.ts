@@ -18,7 +18,8 @@ export const IMPRESSAO_PADRAO: ImpressaoCalculadora = {
   impressora: "a1",
   consumoKwh: "0.11",
   tarifaEnergiaReais: "0.90",
-  precoImpressoraReais: "3070.00",
+  // Vazio = sem desgaste da máquina no custo: só entra se o usuário informar o preço (EDI-pontual).
+  precoImpressoraReais: "",
   vidaUtilHoras: "4000",
   pecasPorMesa: "1",
   tempoHoras: "",
