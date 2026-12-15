@@ -1,16 +1,19 @@
 import { ObjectId } from "mongodb";
 import {
   FORMAS_PAGAMENTO,
+  MAXIMO_EXTRAS_ITEM,
   MAXIMO_ITENS_LUGAR,
   MAXIMO_LUGARES_ROMANEIO,
   MAXIMO_PAGAMENTOS_LUGAR,
   MAXIMO_QUANTIDADE_ITEM,
   type FormaPagamento,
+  type ExtraItemRomaneio,
   type ItemRomaneio,
   type LugarRomaneio,
   type OrigemItemRomaneio,
   type PagamentoRomaneio,
 } from "@/lib/models/romaneio";
+import { canalValido, type CanalRomaneio } from "./precoCanal";
 
 export const LIMITE_NOME_ROMANEIO = 120;
 export const LIMITE_NOME_LUGAR = 80;
@@ -21,12 +24,13 @@ export interface RomaneioEntrada {
   nome: string;
   dataSaida: string;
   observacao?: string;
+  canal?: CanalRomaneio;
   lugares: LugarRomaneio[];
 }
 
 type Resultado<T> = { valor?: T; erro?: string };
 
-const ORIGENS: OrigemItemRomaneio[] = ["produto", "tempoImpressao", "livre"];
+const ORIGENS: OrigemItemRomaneio[] = ["produto", "tempoImpressao", "calculo", "livre"];
 
 function texto(valor: unknown): string {
   return typeof valor === "string" ? valor.trim() : "";
@@ -49,6 +53,25 @@ function id(valor: unknown): string {
 
 function opcional(nome: string, valor: string): Record<string, string> {
   return valor ? { [nome]: valor } : {};
+}
+
+/** Insumos a mais da linha (sacolinha, etiqueta): nome e custo por peça. */
+function validarExtras(bruto: unknown, rotulo: string): Resultado<ExtraItemRomaneio[]> {
+  if (bruto === undefined || bruto === null) return { valor: [] };
+  if (!Array.isArray(bruto)) return { erro: `${rotulo}: insumos a mais inválidos.` };
+  if (bruto.length > MAXIMO_EXTRAS_ITEM) return { erro: `${rotulo}: até ${MAXIMO_EXTRAS_ITEM} insumos a mais por peça.` };
+  const extras: ExtraItemRomaneio[] = [];
+  for (const cru of bruto) {
+    if (!cru || typeof cru !== "object") return { erro: `${rotulo}: insumo a mais inválido.` };
+    const e = cru as Record<string, unknown>;
+    const nome = texto(e.nome);
+    if (!id(e.id)) return { erro: `${rotulo}: insumo a mais sem identificador.` };
+    if (!nome) return { erro: `${rotulo}: informe o nome do insumo a mais.` };
+    if (nome.length > LIMITE_TEXTO_CURTO) return { erro: `${rotulo}: nome do insumo a mais muito longo.` };
+    if (!inteiro(e.precoCentavos, 0, 100_000_000)) return { erro: `${rotulo}: informe o custo de "${nome}".` };
+    extras.push({ id: id(e.id), nome, precoCentavos: e.precoCentavos });
+  }
+  return { valor: extras };
 }
 
 function validarItem(bruto: unknown, onde: string): Resultado<ItemRomaneio> {
@@ -75,6 +98,8 @@ function validarItem(bruto: unknown, onde: string): Resultado<ItemRomaneio> {
   if (vendida + devolvida > i.levada) {
     return { erro: `${rotulo}: vendidas + devolvidas (${vendida + devolvida}) passam das ${i.levada} levadas.` };
   }
+  const { valor: extras, erro: erroExtras } = validarExtras(i.extras, rotulo);
+  if (!extras) return { erro: erroExtras };
   return {
     valor: {
       id: id(i.id),
@@ -85,6 +110,8 @@ function validarItem(bruto: unknown, onde: string): Resultado<ItemRomaneio> {
       levada: i.levada,
       vendida,
       devolvida,
+      ...(extras.length > 0 ? { extras } : {}),
+      ...(i.precoManual === true ? { precoManual: true } : {}),
     },
   };
 }
@@ -182,5 +209,13 @@ export function validarRomaneio(corpo: unknown, hoje: string): { dados?: Romanei
   }
   if (lugares.every((l) => l.itens.length === 0)) return { erro: "Adicione ao menos um item." };
 
-  return { dados: { nome, dataSaida: c.dataSaida, ...opcional("observacao", observacao), lugares } };
+  return {
+    dados: {
+      nome,
+      dataSaida: c.dataSaida,
+      ...opcional("observacao", observacao),
+      ...(canalValido(c.canal) ? { canal: c.canal } : {}),
+      lugares,
+    },
+  };
 }

@@ -12,6 +12,7 @@ import {
   ROTULO_FORMA_PAGAMENTO,
   ROTULO_ORIGEM,
   type FormaPagamento,
+  type ExtraItemRomaneio,
   type ItemRomaneio,
   type LugarRomaneio,
   type PagamentoRomaneio,
@@ -31,12 +32,20 @@ import {
   type ResumoRomaneio,
 } from "@/lib/romaneios/calculo";
 import type { OpcaoBuscaRomaneio } from "@/lib/romaneios/opcoes";
+import {
+  CANAIS_ROMANEIO,
+  CANAL_ROMANEIO_PADRAO,
+  precoDoCanal,
+  ROTULO_CANAL_ROMANEIO,
+  type CanalRomaneio,
+} from "@/lib/romaneios/precoCanal";
 import { formatarPreco } from "@/lib/produtos/formato";
 import BuscaItem, { type EscolhaBusca } from "./BuscaItem";
 import styles from "./romaneios.module.css";
 
 /** Na tela o preço e o valor do pagamento são texto ("12,50"); viram centavos ao salvar. */
-type ItemEdicao = ItemRomaneio & { precoTexto: string };
+type ExtraEdicao = ExtraItemRomaneio & { precoTexto: string };
+type ItemEdicao = Omit<ItemRomaneio, "extras"> & { precoTexto: string; extras: ExtraEdicao[] };
 type PagamentoEdicao = PagamentoRomaneio & { valorTexto: string };
 type LugarEdicao = Omit<LugarRomaneio, "itens" | "pagamentos"> & { itens: ItemEdicao[]; pagamentos: PagamentoEdicao[] };
 
@@ -63,7 +72,15 @@ function novoId(): string {
 function paraEdicao(lugar: LugarRomaneio | LugarEdicao): LugarEdicao {
   return {
     ...lugar,
-    itens: lugar.itens.map((i) => ("precoTexto" in i ? (i as ItemEdicao) : { ...i, precoTexto: centavosParaCampo(i.precoCentavos) })),
+    itens: lugar.itens.map((i) =>
+      "precoTexto" in i
+        ? (i as ItemEdicao)
+        : {
+            ...i,
+            precoTexto: centavosParaCampo(i.precoCentavos),
+            extras: (i.extras ?? []).map((e) => ({ ...e, precoTexto: centavosParaCampo(e.precoCentavos) })),
+          }
+    ),
     pagamentos: lugar.pagamentos.map((p) =>
       "valorTexto" in p ? (p as PagamentoEdicao) : { ...p, valorTexto: centavosParaCampo(p.valorCentavos) }
     ),
@@ -72,6 +89,11 @@ function paraEdicao(lugar: LugarRomaneio | LugarEdicao): LugarEdicao {
 
 function lugarVazio(): LugarEdicao {
   return { id: novoId(), nome: "", status: "aberto", itens: [], pagamentos: [] };
+}
+
+/** Soma dos insumos a mais da linha, por peça. */
+function somaExtras(item: Pick<ItemEdicao, "extras">): number {
+  return (item.extras ?? []).reduce((total, e) => total + e.precoCentavos, 0);
 }
 
 function inteiroDoCampo(texto: string): number {
@@ -137,6 +159,8 @@ export default function EditorRomaneio({ inicial, opcoes }: { inicial: RomaneioJ
   const [nome, setNome] = useState(inicial?.nome ?? "");
   const [dataSaida, setDataSaida] = useState(inicial?.dataSaida ?? hojeIso());
   const [observacao, setObservacao] = useState(inicial?.observacao ?? "");
+  const [canal, setCanal] = useState<CanalRomaneio>(inicial?.canal ?? CANAL_ROMANEIO_PADRAO);
+  const [extrasAbertos, setExtrasAbertos] = useState<Set<string>>(() => new Set());
   const [lugares, setLugares] = useState<LugarEdicao[]>(() => (inicial ? inicial.lugares.map(paraEdicao) : [lugarVazio()]));
   const [editandoLugar, setEditandoLugar] = useState<Set<string>>(() => new Set(inicial ? [] : lugares.map((l) => l.id)));
   const [modo, setModo] = useState<"lugar" | "junto">("lugar");
@@ -157,6 +181,28 @@ export default function EditorRomaneio({ inicial, opcoes }: { inicial: RomaneioJ
     window.addEventListener("beforeunload", avisar);
     return () => window.removeEventListener("beforeunload", avisar);
   }, [sujo]);
+
+  const porOrigem = useMemo(
+    () => new Map(opcoes.map((o) => [`${o.origem}:${o.origemId}`, o])),
+    [opcoes]
+  );
+
+  /** A opção de origem da linha — some quando o produto/cálculo foi apagado depois. */
+  const opcaoDoItem = useCallback(
+    (item: Pick<ItemEdicao, "origem" | "origemId">): OpcaoBuscaRomaneio | undefined =>
+      item.origem === "livre" || !item.origemId ? undefined : porOrigem.get(`${item.origem}:${item.origemId}`),
+    [porOrigem]
+  );
+
+  /** Preço da calculadora no canal, já com os insumos a mais; cai no preço publicado quando não dá para calcular. */
+  const precoSugerido = useCallback(
+    (item: Pick<ItemEdicao, "origem" | "origemId" | "extras">, noCanal: CanalRomaneio): number | null => {
+      const opcao = opcaoDoItem(item);
+      if (!opcao) return null;
+      return precoDoCanal(opcao.base, noCanal, somaExtras(item)) ?? opcao.precoPublicadoCentavos[noCanal] ?? null;
+    },
+    [opcaoDoItem]
+  );
 
   const resumoGeral = useMemo(() => resumoDoRomaneio(lugares), [lugares]);
   const status = statusDoRomaneio(lugares);
@@ -185,24 +231,78 @@ export default function EditorRomaneio({ inicial, opcoes }: { inicial: RomaneioJ
     });
   }
 
+  /** Trocar o canal refaz os preços que ainda não foram digitados à mão; lugar acertado fica intacto. */
+  function trocarCanal(novo: CanalRomaneio) {
+    setCanal(novo);
+    setSujo(true);
+    setErro(null);
+    setLugares((atual) =>
+      atual.map((lugar) =>
+        lugar.status === "acertado"
+          ? lugar
+          : {
+              ...lugar,
+              itens: lugar.itens.map((item) => {
+                if (item.precoManual) return item;
+                const preco = precoSugerido(item, novo);
+                return preco === null ? item : { ...item, precoCentavos: preco, precoTexto: centavosParaCampo(preco) };
+              }),
+            }
+      )
+    );
+  }
+
+  function abrirExtras(itemId: string, abrir: boolean) {
+    setExtrasAbertos((atual) => {
+      const novo = new Set(atual);
+      if (abrir) novo.add(itemId);
+      else novo.delete(itemId);
+      return novo;
+    });
+  }
+
+  /** Mexer nos insumos refaz o preço da linha pelo canal atual (e larga o preço manual). */
+  function mudarExtras(lugarId: string, itemId: string, mudar: (extras: ExtraEdicao[]) => ExtraEdicao[]) {
+    mudarItem(lugarId, itemId, (item) => {
+      const extras = mudar(item.extras ?? []);
+      const comExtras = { ...item, extras };
+      const preco = precoSugerido(comExtras, canal);
+      if (preco === null) return comExtras;
+      return { ...comExtras, precoManual: false, precoCentavos: preco, precoTexto: centavosParaCampo(preco) };
+    });
+  }
+
   function adicionar(lugarId: string, escolha: EscolhaBusca) {
+    const precoCanal =
+      "opcao" in escolha
+        ? (precoDoCanal(escolha.opcao.base, canal) ??
+          escolha.opcao.precoPublicadoCentavos[canal] ??
+          escolha.opcao.precoCentavos)
+        : null;
     const peca =
       "opcao" in escolha
         ? {
             origem: escolha.opcao.origem,
             origemId: escolha.opcao.origemId,
             nome: escolha.opcao.nome,
-            precoCentavos: escolha.opcao.precoCentavos ?? 0,
+            precoCentavos: precoCanal ?? 0,
             quantidade: 1,
           }
         : { origem: "livre" as const, nome: escolha.livre, precoCentavos: 0, quantidade: 1 };
-    const semPreco = "livre" in escolha || escolha.opcao.precoCentavos === null;
+    const semPreco = "livre" in escolha || precoCanal === null;
     const lugar = lugares.find((l) => l.id === lugarId)!;
     // Peça sem preço nunca soma numa linha existente: o preço ainda vai ser digitado.
     const { itens, somou } = semPreco
-      ? { itens: [...lugar.itens, { id: novoId(), ...peca, levada: 1, vendida: 0, devolvida: 0 }], somou: false }
+      ? { itens: [...lugar.itens, { id: novoId(), ...peca, levada: 1, vendida: 0, devolvida: 0, extras: [] }], somou: false }
       : adicionarPeca(lugar.itens, peca, novoId());
-    mudarLugar(lugarId, (l) => paraEdicao({ ...l, itens: itens.map((i) => ("precoTexto" in i ? i : { ...i, precoTexto: semPreco ? "" : centavosParaCampo(i.precoCentavos) })) }));
+    mudarLugar(lugarId, (l) =>
+      paraEdicao({
+        ...l,
+        itens: itens.map((i) =>
+          "precoTexto" in i ? i : { ...i, extras: [], precoTexto: semPreco ? "" : centavosParaCampo(i.precoCentavos) }
+        ),
+      })
+    );
     if (somou) setToast(`"${peca.nome}" já estava em ${lugar.nome || "este lugar"}: a quantidade foi somada.`);
   }
 
@@ -313,6 +413,12 @@ export default function EditorRomaneio({ inicial, opcoes }: { inicial: RomaneioJ
       const onde = lugar.nome || "lugar sem nome";
       for (const item of lugar.itens) {
         if (reaisParaCentavos(item.precoTexto) === null) return { erro: `${onde}: preencha o preço de "${item.nome}".` };
+        for (const extra of item.extras ?? []) {
+          if (!extra.nome.trim()) return { erro: `${onde}: dê um nome ao insumo a mais de "${item.nome}".` };
+          if (reaisParaCentavos(extra.precoTexto) === null) {
+            return { erro: `${onde}: preencha o custo de "${extra.nome}" em "${item.nome}".` };
+          }
+        }
       }
       for (const pagamento of lugar.pagamentos) {
         const valor = reaisParaCentavos(pagamento.valorTexto);
@@ -324,9 +430,14 @@ export default function EditorRomaneio({ inicial, opcoes }: { inicial: RomaneioJ
         nome,
         dataSaida,
         observacao,
+        canal,
         lugares: lugares.map((lugar) => ({
           ...lugar,
-          itens: lugar.itens.map((item) => ({ ...item, precoTexto: undefined })),
+          itens: lugar.itens.map((item) => ({
+            ...item,
+            precoTexto: undefined,
+            extras: (item.extras ?? []).map((extra) => ({ ...extra, precoTexto: undefined })),
+          })),
           pagamentos: lugar.pagamentos.map((pagamento) => ({ ...pagamento, valorTexto: undefined })),
         })),
       },
@@ -351,6 +462,7 @@ export default function EditorRomaneio({ inicial, opcoes }: { inicial: RomaneioJ
       if (!resposta.ok) throw new Error(json?.erro ?? `Erro ${resposta.status} ao salvar.`);
       const salvo = json.romaneio as RomaneioJson;
       setLugares(salvo.lugares.map(paraEdicao));
+      setCanal(salvo.canal ?? CANAL_ROMANEIO_PADRAO);
       setSujo(false);
       setToast("Romaneio salvo.");
       if (!id) {
@@ -444,6 +556,19 @@ export default function EditorRomaneio({ inicial, opcoes }: { inicial: RomaneioJ
                 }}
               />
             </label>
+          </div>
+          <div className={styles.linhaCanal}>
+            <span className={styles.rotulo}>Preço desta saída</span>
+            <div className={styles.alternador} role="group" aria-label="Canal que define o preço">
+              {CANAIS_ROMANEIO.map((opcao) => (
+                <button key={opcao} type="button" aria-pressed={canal === opcao} onClick={() => trocarCanal(opcao)}>
+                  {ROTULO_CANAL_ROMANEIO[opcao]}
+                </button>
+              ))}
+            </div>
+            <span className={styles.viaMeta}>
+              O preço vem da calculadora neste canal. Preço digitado à mão não muda ao trocar de canal.
+            </span>
           </div>
         </section>
 
@@ -620,6 +745,11 @@ export default function EditorRomaneio({ inicial, opcoes }: { inicial: RomaneioJ
                         <tbody>
                           {lugar.itens.map((item) => {
                             const precoVazio = reaisParaCentavos(item.precoTexto) === null;
+                            const opcao = opcaoDoItem(item);
+                            const publicado = opcao?.precoPublicadoCentavos[canal];
+                            const sugerido = precoSugerido(item, canal);
+                            const extras = item.extras ?? [];
+                            const extrasAbertosAqui = extrasAbertos.has(item.id);
                             const excedeu = item.vendida + item.devolvida > item.levada;
                             const repassando = repasse?.lugarId === lugar.id && repasse.itemId === item.id;
                             return (
@@ -638,6 +768,84 @@ export default function EditorRomaneio({ inicial, opcoes }: { inicial: RomaneioJ
                                   )}
                                   <span className={`${styles.etiqueta} ${styles[`etiqueta_${item.origem}`]}`}>{ROTULO_ORIGEM[item.origem]}</span>
                                   {excedeu && <p className={styles.aviso}>Vendidas + devolvidas passam das levadas.</p>}
+                                  <button
+                                    type="button"
+                                    className={styles.botaoTexto}
+                                    aria-expanded={extrasAbertosAqui}
+                                    onClick={() => abrirExtras(item.id, !extrasAbertosAqui)}
+                                  >
+                                    {extras.length > 0
+                                      ? `Insumos a mais (${extras.length}) · ${formatarPreco(somaExtras(item))}`
+                                      : "+ Insumos a mais"}
+                                  </button>
+                                  {extrasAbertosAqui && (
+                                    <div className={styles.extras}>
+                                      {extras.map((extra) => (
+                                        <div key={extra.id} className={styles.extraLinha}>
+                                          <input
+                                            className={styles.input}
+                                            aria-label={`Insumo a mais de ${item.nome}`}
+                                            placeholder="Ex.: sacolinha"
+                                            maxLength={120}
+                                            value={extra.nome}
+                                            onChange={(e) =>
+                                              mudarExtras(lugar.id, item.id, (atuais) =>
+                                                atuais.map((x) => (x.id === extra.id ? { ...x, nome: e.target.value } : x))
+                                              )
+                                            }
+                                          />
+                                          <input
+                                            className={styles.inputPreco}
+                                            inputMode="decimal"
+                                            aria-label={`Custo de ${extra.nome || "insumo a mais"}`}
+                                            placeholder="0,00"
+                                            value={extra.precoTexto}
+                                            onChange={(e) =>
+                                              mudarExtras(lugar.id, item.id, (atuais) =>
+                                                atuais.map((x) =>
+                                                  x.id === extra.id
+                                                    ? {
+                                                        ...x,
+                                                        precoTexto: e.target.value,
+                                                        precoCentavos: reaisParaCentavos(e.target.value) ?? 0,
+                                                      }
+                                                    : x
+                                                )
+                                              )
+                                            }
+                                          />
+                                          <button
+                                            type="button"
+                                            className={styles.botaoPerigo}
+                                            onClick={() =>
+                                              mudarExtras(lugar.id, item.id, (atuais) => atuais.filter((x) => x.id !== extra.id))
+                                            }
+                                          >
+                                            Remover
+                                          </button>
+                                        </div>
+                                      ))}
+                                      <div className={styles.extraLinha}>
+                                        <button
+                                          type="button"
+                                          className={styles.botaoPequeno}
+                                          onClick={() =>
+                                            mudarExtras(lugar.id, item.id, (atuais) => [
+                                              ...atuais,
+                                              { id: novoId(), nome: "", precoCentavos: 0, precoTexto: "" },
+                                            ])
+                                          }
+                                        >
+                                          + Insumo
+                                        </button>
+                                        {sugerido === null && (
+                                          <span className={styles.viaMeta}>
+                                            Sem custo na origem: aqui o insumo só fica anotado, o preço é o que você digitar.
+                                          </span>
+                                        )}
+                                      </div>
+                                    </div>
+                                  )}
                                   {repassando && repasse && (
                                     <div className={styles.repasse}>
                                       Repassar
@@ -687,11 +895,52 @@ export default function EditorRomaneio({ inicial, opcoes }: { inicial: RomaneioJ
                                     onChange={(e) =>
                                       mudarItem(lugar.id, item.id, (i) => ({
                                         ...i,
+                                        precoManual: true,
                                         precoTexto: e.target.value,
                                         precoCentavos: reaisParaCentavos(e.target.value) ?? 0,
                                       }))
                                     }
                                   />
+                                  {publicado !== undefined && (
+                                    <span className={styles.precoSite}>
+                                      no site {formatarPreco(publicado)}
+                                      {publicado !== item.precoCentavos && (
+                                        <button
+                                          type="button"
+                                          className={styles.botaoTexto}
+                                          onClick={() =>
+                                            mudarItem(lugar.id, item.id, (i) => ({
+                                              ...i,
+                                              precoManual: true,
+                                              precoCentavos: publicado,
+                                              precoTexto: centavosParaCampo(publicado),
+                                            }))
+                                          }
+                                        >
+                                          usar
+                                        </button>
+                                      )}
+                                    </span>
+                                  )}
+                                  {sugerido !== null && item.precoManual && sugerido !== item.precoCentavos && (
+                                    <span className={styles.precoSite}>
+                                      calculadora {formatarPreco(sugerido)}
+                                      <button
+                                        type="button"
+                                        className={styles.botaoTexto}
+                                        onClick={() =>
+                                          mudarItem(lugar.id, item.id, (i) => ({
+                                            ...i,
+                                            precoManual: false,
+                                            precoCentavos: sugerido,
+                                            precoTexto: centavosParaCampo(sugerido),
+                                          }))
+                                        }
+                                      >
+                                        usar
+                                      </button>
+                                    </span>
+                                  )}
                                 </td>
                                 <td className={styles.num}>{precoVazio ? <span className={styles.zero}>—</span> : formatarPreco(item.levada * item.precoCentavos)}</td>
                                 <td className={styles.num}>

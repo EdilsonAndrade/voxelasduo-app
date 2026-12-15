@@ -1,4 +1,5 @@
 import type {
+  ExtraItemRomaneio,
   FormaPagamento,
   ItemRomaneio,
   LugarRomaneio,
@@ -92,12 +93,24 @@ export function statusDoRomaneio(lugares: Pick<LugarRomaneio, "status">[]): Stat
   return lugares.length > 0 && lugares.every((l) => l.status === "acertado") ? "acertado" : "aberto";
 }
 
-/** Mesma peça = mesma origem, mesmo preço e (origem) mesmo id ou (item livre) mesmo nome. */
+/** Insumos a mais da linha, em texto, para comparar duas linhas da mesma peça. */
+function assinaturaExtras(extras: ExtraItemRomaneio[] | undefined): string {
+  return (extras ?? [])
+    .map((e) => `${e.nome.trim().toLocaleLowerCase("pt-BR")}:${e.precoCentavos}`)
+    .sort()
+    .join("|");
+}
+
+/**
+ * Mesma peça = mesma origem, mesmo preço, mesmos insumos a mais e (origem)
+ * mesmo id ou (item livre) mesmo nome.
+ */
 function mesmaPeca(
-  a: Pick<ItemRomaneio, "origem" | "origemId" | "nome" | "precoCentavos">,
-  b: Pick<ItemRomaneio, "origem" | "origemId" | "nome" | "precoCentavos">
+  a: Pick<ItemRomaneio, "origem" | "origemId" | "nome" | "precoCentavos" | "extras">,
+  b: Pick<ItemRomaneio, "origem" | "origemId" | "nome" | "precoCentavos" | "extras">
 ): boolean {
   if (a.origem !== b.origem || a.precoCentavos !== b.precoCentavos) return false;
+  if (assinaturaExtras(a.extras) !== assinaturaExtras(b.extras)) return false;
   if (a.origem === "livre") return a.nome.trim().toLocaleLowerCase("pt-BR") === b.nome.trim().toLocaleLowerCase("pt-BR");
   return a.origemId === b.origemId;
 }
@@ -108,6 +121,8 @@ export interface NovaPeca {
   nome: string;
   precoCentavos: number;
   quantidade: number;
+  /** Insumos a mais que acompanham a peça — seguem junto no repasse. */
+  extras?: ExtraItemRomaneio[];
 }
 
 /**
@@ -131,6 +146,7 @@ export function adicionarPeca(itens: ItemRomaneio[], peca: NovaPeca, novoId: str
     levada: peca.quantidade,
     vendida: 0,
     devolvida: 0,
+    ...(peca.extras && peca.extras.length > 0 ? { extras: peca.extras } : {}),
   };
   return { itens: [...itens, item], somou: false };
 }
@@ -165,7 +181,14 @@ export function repassar(
       : origem.itens.map((i) => (i.id === item.id ? { ...i, levada: restante } : i));
   const { itens: itensDestino } = adicionarPeca(
     destino.itens,
-    { origem: item.origem, origemId: item.origemId, nome: item.nome, precoCentavos: item.precoCentavos, quantidade },
+    {
+      origem: item.origem,
+      origemId: item.origemId,
+      nome: item.nome,
+      precoCentavos: item.precoCentavos,
+      quantidade,
+      ...(item.extras ? { extras: item.extras } : {}),
+    },
     novoId
   );
 

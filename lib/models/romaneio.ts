@@ -1,4 +1,5 @@
 import type { ObjectId } from "mongodb";
+import type { CanalRomaneio } from "@/lib/romaneios/precoCanal";
 
 export const ROMANEIOS_COLLECTION = "romaneios";
 
@@ -8,11 +9,12 @@ export const MAXIMO_PAGAMENTOS_LUGAR = 50;
 export const MAXIMO_QUANTIDADE_ITEM = 9999;
 
 /** De onde veio a peça: o nome e o preço são copiados na inclusão e não acompanham a origem. */
-export type OrigemItemRomaneio = "produto" | "tempoImpressao" | "livre";
+export type OrigemItemRomaneio = "produto" | "tempoImpressao" | "calculo" | "livre";
 
 export const ROTULO_ORIGEM: Record<OrigemItemRomaneio, string> = {
   produto: "Produto",
   tempoImpressao: "Tempo de impressão",
+  calculo: "Calculadora",
   livre: "Item livre",
 };
 
@@ -30,6 +32,16 @@ export const ROTULO_FORMA_PAGAMENTO: Record<FormaPagamento, string> = {
 
 export type StatusLugar = "aberto" | "acertado";
 
+/** Insumo a mais que vai junto com a peça nesta saída (sacolinha, etiqueta da feira). */
+export interface ExtraItemRomaneio {
+  id: string;
+  nome: string;
+  /** Custo por peça, em centavos. */
+  precoCentavos: number;
+}
+
+export const MAXIMO_EXTRAS_ITEM = 10;
+
 export interface ItemRomaneio {
   /** Estável entre edições: chave da linha na tela. */
   id: string;
@@ -41,6 +53,10 @@ export interface ItemRomaneio {
   levada: number;
   vendida: number;
   devolvida: number;
+  /** Insumos a mais desta linha — somam no custo e o preço do canal é refeito. */
+  extras?: ExtraItemRomaneio[];
+  /** Preço digitado à mão: trocar o canal ou os extras não mexe mais nele. */
+  precoManual?: boolean;
 }
 
 export interface PagamentoRomaneio {
@@ -76,6 +92,8 @@ export interface Romaneio {
   /** "YYYY-MM-DD". */
   dataSaida: string;
   observacao?: string;
+  /** Canal que precifica as peças desta saída — ausente = venda direta. */
+  canal?: CanalRomaneio;
   lugares: LugarRomaneio[];
   criadoEm: Date;
   atualizadoEm: Date;
@@ -87,5 +105,6 @@ export interface RomaneioJson {
   nome: string;
   dataSaida: string;
   observacao?: string;
+  canal?: CanalRomaneio;
   lugares: LugarRomaneio[];
 }

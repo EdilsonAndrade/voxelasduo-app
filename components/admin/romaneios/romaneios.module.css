@@ -346,6 +346,44 @@
   color: color-mix(in srgb, var(--laranja) 75%, var(--preto));
 }
 
+.linhaCanal {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  margin-top: 0.9rem;
+}
+
+.precoSite {
+  display: block;
+  font-size: 0.75rem;
+  color: var(--texto-soft);
+  white-space: nowrap;
+  margin-top: 0.15rem;
+}
+
+.extras {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  margin-top: 0.4rem;
+  padding: 0.5rem;
+  border: 1px dashed color-mix(in srgb, var(--texto-soft) 40%, transparent);
+  border-radius: 0.5rem;
+}
+
+.extraLinha {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.etiqueta_calculo {
+  background: color-mix(in srgb, var(--turquesa) 20%, transparent);
+  color: color-mix(in srgb, var(--turquesa) 72%, var(--preto));
+}
+
 .etiqueta_livre {
   background: color-mix(in srgb, var(--texto-soft) 16%, transparent);
   color: var(--texto-soft);

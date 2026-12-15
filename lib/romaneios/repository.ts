@@ -32,6 +32,7 @@ function paraJson(romaneio: WithId<Romaneio>): RomaneioJson {
     nome: romaneio.nome,
     dataSaida: romaneio.dataSaida,
     ...(romaneio.observacao ? { observacao: romaneio.observacao } : {}),
+    ...(romaneio.canal ? { canal: romaneio.canal } : {}),
     lugares: romaneio.lugares,
   };
 }
