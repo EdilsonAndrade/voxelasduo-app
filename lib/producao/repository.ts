@@ -298,6 +298,8 @@ export async function agruparPendentes(): Promise<
     designId?: string;
     impressoes: number;
     gramasTotal: number;
+    /** Duração média da placa, só das concluídas; `null` quando não há nenhuma medida. */
+    duracaoMediaSegundos: number | null;
     ultimaEm: Date;
     coverUrl?: string;
   }[]
@@ -314,6 +316,7 @@ export async function agruparPendentes(): Promise<
       designId?: string;
       impressoes: number;
       gramasTotal: number;
+      duracaoMediaSegundos: number | null;
       ultimaEm: Date;
       coverUrl?: string;
     }>([
@@ -326,6 +329,17 @@ export async function agruparPendentes(): Promise<
           _id: "$nomeArquivo",
           impressoes: { $sum: 1 },
           gramasTotal: { $sum: { $ifNull: ["$gramas", 0] } },
+          // `$avg` ignora `null`: falha, trabalho em curso e registro sem
+          // duração ficam fora da média, como na apuração.
+          duracaoMediaSegundos: {
+            $avg: {
+              $cond: [
+                { $and: [{ $eq: ["$resultado", "concluida"] }, { $gt: ["$duracaoSegundos", 0] }] },
+                "$duracaoSegundos",
+                null,
+              ],
+            },
+          },
           ultimaEm: { $max: "$inicio" },
           coverUrl: { $last: { $ifNull: ["$miniaturaUrl", "$coverUrl"] } },
           titulo: { $last: "$titulo" },
@@ -340,6 +354,7 @@ export async function agruparPendentes(): Promise<
           nomeArquivo: "$_id",
           impressoes: 1,
           gramasTotal: 1,
+          duracaoMediaSegundos: 1,
           ultimaEm: 1,
           coverUrl: 1,
           titulo: 1,

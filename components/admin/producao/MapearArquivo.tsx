@@ -4,6 +4,7 @@ import { useState } from "react";
 import FotoPlaca from "./FotoPlaca";
 import DetalhePlaca from "./DetalhePlaca";
 import { PARTE_PECA_UNICA } from "@/lib/models/producao";
+import { tempoDePeca } from "@/lib/producao/agenda";
 import styles from "./producao.module.css";
 
 /** Valor interno do item "outra parte…" — nunca é gravado. */
@@ -22,6 +23,8 @@ export interface Pendente {
   designId?: string;
   impressoes: number;
   gramasTotal: number;
+  /** Duração média da placa concluída; `null` quando nenhuma foi medida. */
+  duracaoMediaSegundos: number | null;
   ultimaEm: string;
   coverUrl?: string;
 }
@@ -135,6 +138,12 @@ function LinhaPendente({
     ...partesDoProduto.filter((p) => p !== PARTE_PECA_UNICA),
   ];
 
+  const horasPorPlaca = pendente.duracaoMediaSegundos
+    ? pendente.duracaoMediaSegundos / 3600
+    : null;
+  // Acompanha o campo "Peças por placa" enquanto o vendedor digita.
+  const pecasPorPlaca = Number(rendimento);
+
   return (
     <div className={styles.pendente}>
       {/*
@@ -160,6 +169,20 @@ function LinhaPendente({
           {pendente.impressoes} {pendente.impressoes === 1 ? "impressão" : "impressões"} ·{" "}
           {Math.round(pendente.gramasTotal)} g · última em{" "}
           {new Date(pendente.ultimaEm).toLocaleDateString("pt-BR")}
+        </div>
+        <div className={styles.pendenteDados}>
+          Tempo de impressão:{" "}
+          {horasPorPlaca === null ? (
+            "sem placa concluída"
+          ) : (
+            <>
+              <span className={styles.metricaValor}>{tempoDePeca(horasPorPlaca)}</span>
+              {pendente.impressoes > 1 ? " por placa, em média" : " por placa"}
+              {Number.isInteger(pecasPorPlaca) &&
+                pecasPorPlaca > 1 &&
+                ` · ${tempoDePeca(horasPorPlaca / pecasPorPlaca)}/peça`}
+            </>
+          )}
         </div>
       </div>
 
