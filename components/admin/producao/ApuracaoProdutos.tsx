@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { HORARIO_TERMINO_PADRAO } from "@/lib/models/producao";
-import { horasEMinutos, inicioMaximo } from "@/lib/producao/agenda";
+import { horasEMinutos, inicioMaximo, tempoDePeca } from "@/lib/producao/agenda";
 import { itensDaApuracao } from "@/lib/producao/planosImpressao";
 import styles from "./producao.module.css";
 
@@ -467,7 +467,9 @@ export function ProdutoApuradoCard({
         <span>
           Impressão:{" "}
           <span className={styles.metricaValor}>
-            {produto.horasPorPeca !== undefined ? `${produto.horasPorPeca.toFixed(2)} h/peça` : "—"}
+            {produto.horasPorPeca !== undefined
+              ? `${tempoDePeca(produto.horasPorPeca)}/peça`
+              : "—"}
           </span>
         </span>
         <span>
@@ -523,7 +525,7 @@ export function ProdutoApuradoCard({
               </span>
               <span>
                 {parte.horasPorUnidade !== undefined
-                  ? `${parte.horasPorUnidade.toFixed(2)} h/un.`
+                  ? `${tempoDePeca(parte.horasPorUnidade)}/un.`
                   : "sem tempo"}
               </span>
               <span>{reais(parte.custoParteCentavos)}</span>
@@ -604,6 +606,19 @@ export function ProdutoApuradoCard({
                         {impressao.duracaoSegundos !== undefined
                           ? horasEMinutos(impressao.duracaoSegundos / 3600)
                           : "sem duração"}
+                      </span>
+                      {/*
+                        Tempo unitário desta placa: o rendimento vem do próprio
+                        vínculo. Só na concluída — a interrompida não fez peça.
+                      */}
+                      <span>
+                        {impressao.resultado === "concluida" &&
+                        impressao.duracaoSegundos !== undefined &&
+                        impressao.rendimentoPorPlaca >= 1
+                          ? `${tempoDePeca(
+                              impressao.duracaoSegundos / 3600 / impressao.rendimentoPorPlaca
+                            )}/peça`
+                          : "—"}
                       </span>
 
                       {planejavel && (

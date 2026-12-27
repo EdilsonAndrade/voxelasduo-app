@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { horasEMinutos, inicioMaximo, terminoPrevisto } from "./agenda";
+import { horasEMinutos, inicioMaximo, tempoDePeca, terminoPrevisto } from "./agenda";
 
 describe("inicioMaximo", () => {
   it("placa de 10h que termina às 07:30 começa às 21:30 da véspera", () => {
@@ -28,6 +28,22 @@ describe("horasEMinutos", () => {
   it("formata em horas e minutos", () => {
     expect(horasEMinutos(4.83)).toBe("4h50");
     expect(horasEMinutos(10)).toBe("10h00");
+  });
+});
+
+describe("tempoDePeca", () => {
+  it("abaixo de uma hora fica em minutos", () => {
+    expect(tempoDePeca(0.75)).toBe("45min");
+    expect(tempoDePeca(0.25)).toBe("15min");
+  });
+
+  it("de uma hora para cima vira hora e minuto", () => {
+    expect(tempoDePeca(1)).toBe("1h00");
+    expect(tempoDePeca(4.5)).toBe("4h30");
+  });
+
+  it("placa de 4h30 com 6 pe\u00e7as d\u00e1 45min por pe\u00e7a", () => {
+    expect(tempoDePeca(4.5 / 6)).toBe("45min");
   });
 });
 

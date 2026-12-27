@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { tempoDePeca } from "@/lib/producao/agenda";
 import FotoPlaca from "./FotoPlaca";
 import DetalhePlaca from "./DetalhePlaca";
 import styles from "./producao.module.css";
@@ -47,6 +48,32 @@ function horas(segundos?: number): string {
 }
 
 /**
+ * Tempo de uma peça desta placa: a duração real dividida pelo rendimento
+ * declarado no vínculo.
+ *
+ * Sem produto mapeado não há rendimento conhecido, e a placa é lida como uma
+ * peça só. O número aparece assim mesmo — é a informação que o vendedor quer
+ * ver — mas marcado como presumido, para não passar por apurado.
+ *
+ * Só placa concluída tem tempo por peça: a interrompida não produziu peça
+ * nenhuma e a que está imprimindo ainda não tem duração final — é o mesmo
+ * critério da apuração (`horasPorUnidade`).
+ */
+function porPeca(
+  impressao: ImpressaoLista
+): { texto: string; presumido: boolean } | null {
+  if (!impressao.duracaoSegundos || impressao.resultado !== "concluida") return null;
+
+  const rendimento = impressao.vinculo?.rendimentoPorPlaca ?? 0;
+  const pecas = rendimento >= 1 ? rendimento : 1;
+
+  return {
+    texto: tempoDePeca(impressao.duracaoSegundos / 3600 / pecas),
+    presumido: rendimento < 1,
+  };
+}
+
+/**
  * Histórico de impressões (US1) com o lançamento no estoque por linha (US4).
  *
  * Impressão histórica aparece esmaecida e **sem** ação de lançar: o estoque
@@ -72,7 +99,7 @@ export default function ListaImpressoes({
       <h2 className={styles.tituloBloco}>Impressões</h2>
       <p className={styles.subtituloBloco}>
         {total} {total === 1 ? "impressão importada" : "impressões importadas"}. A duração é a
-        real, medida entre o início e o fim.
+        real, medida entre o início e o fim; abaixo dela, o tempo de cada peça da placa.
       </p>
 
       <div className={styles.filtros}>
@@ -156,6 +183,7 @@ function Linha({
   impressao: ImpressaoLista;
   onLancado: () => void;
 }) {
+  const tempoUnitario = porPeca(impressao);
   const [quantidade, setQuantidade] = useState(String(impressao.saldoLancavel));
   const [perda, setPerda] = useState("0");
   const [erro, setErro] = useState<string | null>(null);
@@ -244,7 +272,15 @@ function Linha({
       </td>
 
       <td data-rotulo="Quando">{new Date(impressao.inicio).toLocaleString("pt-BR")}</td>
-      <td data-rotulo="Duração">{horas(impressao.duracaoSegundos)}</td>
+      <td data-rotulo="Duração">
+        {horas(impressao.duracaoSegundos)}
+        {tempoUnitario && (
+          <span className={styles.tempoPorPeca}>
+            {tempoUnitario.texto}/peça
+            {tempoUnitario.presumido ? " · 1 por placa (sem produto)" : ""}
+          </span>
+        )}
+      </td>
 
       <td data-rotulo="Filamento">
         {impressao.gramas ? `${Math.round(impressao.gramas)} g` : "—"}

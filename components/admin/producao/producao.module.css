@@ -717,6 +717,14 @@
   color: var(--texto-soft);
 }
 
+/* Tempo unitário embaixo da duração da placa: o vendedor compara peças, não placas. */
+.tempoPorPeca {
+  display: block;
+  font-size: 0.8rem;
+  color: var(--texto-soft);
+  font-variant-numeric: tabular-nums;
+}
+
 .formLancar {
   display: flex;
   align-items: flex-end;

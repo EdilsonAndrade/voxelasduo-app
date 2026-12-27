@@ -56,3 +56,15 @@ export function horasEMinutos(horas: number): string {
   const total = Math.round(horas * 60);
   return `${Math.floor(total / 60)}h${String(total % 60).padStart(2, "0")}`;
 }
+
+/**
+ * Tempo de uma peça: "45min" abaixo de uma hora, "4h30" acima.
+ *
+ * O tempo por peça costuma ser curto, e tanto "0h45" quanto "0,75 h" escondem
+ * isso. Mesma leitura nas duas listas da produção.
+ */
+export function tempoDePeca(horas: number): string {
+  const total = Math.round(horas * 60);
+  if (total < 60) return `${total}min`;
+  return `${Math.floor(total / 60)}h${String(total % 60).padStart(2, "0")}`;
+}
