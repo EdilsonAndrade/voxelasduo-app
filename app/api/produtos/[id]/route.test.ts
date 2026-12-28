@@ -275,3 +275,56 @@ describe("DELETE /api/produtos/[id]", () => {
   });
 
 });
+
+describe("título longo da Shopee no PATCH (EDI-158, LT-3)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    buscarProdutoPorId.mockResolvedValue(produtoBase);
+    atualizarProduto.mockResolvedValue(produtoBase);
+  });
+
+  it("grava o título quando vem preenchido", async () => {
+    await PATCH(
+      requisicao({ tituloShopee: "Vaso Geométrico grande para sala" }),
+      params(produtoBase._id!.toString())
+    );
+
+    expect(atualizarProduto).toHaveBeenCalledWith(
+      produtoBase._id!.toString(),
+      expect.objectContaining({ tituloShopee: "Vaso Geométrico grande para sala" })
+    );
+  });
+
+  it("manda `undefined` — não string vazia — quando o vendedor limpa o campo", async () => {
+    // Esta é a armadilha da funcionalidade inteira: gravar "" encheria todo
+    // produto editado de uma chave vazia, que é uma migração disfarçada (FR-034).
+    // `undefined` vira `$unset` no repositório, então limpar realmente limpa.
+    await PATCH(requisicao({ tituloShopee: "" }), params(produtoBase._id!.toString()));
+
+    const [, dados] = atualizarProduto.mock.calls[0];
+    expect(dados).toHaveProperty("tituloShopee", undefined);
+    expect(dados.tituloShopee).not.toBe("");
+  });
+
+  it("trata campo só com espaços como vazio", async () => {
+    await PATCH(requisicao({ tituloShopee: "   " }), params(produtoBase._id!.toString()));
+
+    const [, dados] = atualizarProduto.mock.calls[0];
+    expect(dados.tituloShopee).toBeUndefined();
+  });
+
+  it("tira espaços das pontas do título preenchido", async () => {
+    await PATCH(requisicao({ tituloShopee: "  Vaso grande  " }), params(produtoBase._id!.toString()));
+
+    const [, dados] = atualizarProduto.mock.calls[0];
+    expect(dados.tituloShopee).toBe("Vaso grande");
+  });
+
+  it("não mexe no campo quando o payload não o menciona", async () => {
+    // Editar só o preço não pode apagar o título que já estava lá.
+    await PATCH(requisicao({ preco: 6000 }), params(produtoBase._id!.toString()));
+
+    const [, dados] = atualizarProduto.mock.calls[0];
+    expect("tituloShopee" in dados).toBe(false);
+  });
+});

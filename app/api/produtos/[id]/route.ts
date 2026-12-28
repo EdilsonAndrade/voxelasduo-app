@@ -52,6 +52,13 @@ export async function PATCH(request: Request, { params }: Params) {
   }
   delete dados.variacoes;
 
+  // Título da Shopee vazio = campo ausente, nunca string vazia (EDI-158, LT-3).
+  // `undefined` aqui vira `$unset` em `atualizarProduto`, então limpar o campo
+  // realmente o tira do produto em vez de deixar "" ou null para trás.
+  if ("tituloShopee" in dados) {
+    dados.tituloShopee = (dados.tituloShopee as string | undefined)?.trim() || undefined;
+  }
+
   // Publicar é o momento em que a foto passa a ser obrigatória: o card da
   // vitrine renderiza `fotos[0]` e ficaria quebrado sem ela. Só vale quando a
   // edição mexe em `publicado` ou em `fotos` — editar o preço de um produto

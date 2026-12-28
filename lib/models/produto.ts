@@ -163,6 +163,9 @@ export interface FichaTecnicaProduto {
 export const LIMITE_TITULO_META = 200;
 export const LIMITE_DESCRICAO_META = 9999;
 
+/** Limite de título da Shopee, bem maior que os 60 do Mercado Livre (EDI-158). */
+export const LIMITE_TITULO_SHOPEE = 120;
+
 /**
  * Publicação no catálogo da Meta (Facebook/Instagram Shop) — EDI-109. Não há
  * ID de anúncio externo: a Meta lê o feed `/api/feeds/meta` e usa o `_id` do
@@ -239,6 +242,14 @@ export interface Produto {
   nome: string;
   /** Identificador de URL, único dentro da categoria (/produtos/[categoria]/[slug]). */
   slug: string;
+  /**
+   * Título longo para a Shopee, até `LIMITE_TITULO_SHOPEE` caracteres — ausente
+   * = não preenchido (EDI-158). O `nome` é limitado aos 60 do Mercado Livre, e
+   * a Shopee aceita 120, então o título gerado para ela não cabia em lugar
+   * nenhum. Opcional de propósito: produto salvo antes disto não tem a chave, e
+   * continua funcionando sem migração nenhuma.
+   */
+  tituloShopee?: string;
   descricao: string;
   /** Preço de venda em centavos, para evitar erros de ponto flutuante. */
   preco: number;

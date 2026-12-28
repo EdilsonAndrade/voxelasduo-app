@@ -68,3 +68,36 @@ describe("publicação no Facebook (EDI-109)", () => {
     expect(duplicado.metaTitulo).toBe("Vaso 🔥");
   });
 });
+
+describe("título longo da Shopee (EDI-158)", () => {
+  it("carrega o título salvo no campo do formulário", () => {
+    const valores = produtoParaFormulario({ ...produto, tituloShopee: "Vaso Voronoi grande" }, "abc");
+
+    expect(valores.tituloShopee).toBe("Vaso Voronoi grande");
+  });
+
+  it("produto salvo antes do campo existir abre com o campo vazio, sem erro", () => {
+    // Nenhuma migração rodou: a chave simplesmente não existe no documento.
+    const { tituloShopee: _ausente, ...semOCampo } = { ...produto, tituloShopee: undefined };
+    void _ausente;
+
+    const valores = produtoParaFormulario(semOCampo, "abc");
+
+    expect(valores.tituloShopee).toBe("");
+  });
+
+  it("não inventa título a partir do nome", () => {
+    // Herdar o `nome` encheria o campo de títulos de 60 caracteres que ninguém
+    // escreveu para a Shopee.
+    const valores = produtoParaFormulario({ ...produto, tituloShopee: undefined }, "abc");
+
+    expect(valores.tituloShopee).toBe("");
+    expect(valores.nome).not.toBe("");
+  });
+
+  it("duplicar leva o título junto", () => {
+    const duplicado = produtoParaDuplicar({ ...produto, tituloShopee: "Vaso grande" });
+
+    expect(duplicado.tituloShopee).toBe("Vaso grande");
+  });
+});

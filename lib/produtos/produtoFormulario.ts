@@ -11,6 +11,9 @@ export function produtoParaFormulario(produto: Produto, id: string): ProdutoForm
   return {
     id,
     nome: produto.nome,
+    // Ausente = não preenchido (EDI-158): produto salvo antes do campo existir
+    // abre com o campo vazio, sem erro e sem migração.
+    tituloShopee: produto.tituloShopee ?? "",
     descricao: produto.descricao,
     precoReais: (produto.preco / 100).toFixed(2),
     estoque: String(produto.estoque),

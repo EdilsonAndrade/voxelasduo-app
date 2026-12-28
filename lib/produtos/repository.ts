@@ -180,15 +180,34 @@ export async function criarProduto(dados: NovoProduto): Promise<Produto> {
 
 export type AtualizacaoProduto = Partial<Omit<Produto, "_id" | "criadoEm" | "atualizadoEm">>;
 
+/**
+ * Campo com valor `undefined` sai do documento em vez de virar `null`.
+ *
+ * Importa para campo opcional que o vendedor pode esvaziar (EDI-158, LT-3): sem
+ * isto, limpar o título da Shopee gravaria `null`, e "ausente = não preenchido"
+ * passaria a conviver com um segundo jeito de dizer a mesma coisa. Quem lê
+ * depois teria de checar os dois.
+ */
 export async function atualizarProduto(
   id: string,
   dados: AtualizacaoProduto
 ): Promise<Produto | null> {
   if (!ObjectId.isValid(id)) return null;
   const colecao = await colecaoProdutos();
+
+  const definidos: Record<string, unknown> = {};
+  const aRemover: Record<string, "" > = {};
+  for (const [campo, valor] of Object.entries(dados)) {
+    if (valor === undefined) aRemover[campo] = "";
+    else definidos[campo] = valor;
+  }
+
   const resultado = await colecao.findOneAndUpdate(
     { _id: new ObjectId(id) },
-    { $set: { ...dados, atualizadoEm: new Date() } },
+    {
+      $set: { ...definidos, atualizadoEm: new Date() },
+      ...(Object.keys(aRemover).length > 0 ? { $unset: aRemover } : {}),
+    },
     { returnDocument: "after" }
   );
   return resultado ?? null;

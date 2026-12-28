@@ -1,8 +1,14 @@
 import { validarAnuncioPago } from "./anuncioPago";
-import { LIMITE_DESCRICAO_META, LIMITE_TITULO_META } from "@/lib/models/produto";
+import {
+  LIMITE_DESCRICAO_META,
+  LIMITE_TITULO_META,
+  LIMITE_TITULO_SHOPEE,
+} from "@/lib/models/produto";
 
 export interface ProdutoPayload {
   nome?: unknown;
+  /** Título longo para a Shopee (EDI-158) — opcional; vazio/ausente = não preenchido. */
+  tituloShopee?: unknown;
   descricao?: unknown;
   preco?: unknown;
   estoque?: unknown;
@@ -323,6 +329,18 @@ export function validarProduto(
 
   if (presente("nome") && !textoValido(payload.nome)) {
     erros.nome = "Informe o nome do produto.";
+  }
+
+  // Título da Shopee é opcional (EDI-158): só é checado quando vem preenchido,
+  // e vazio é tão válido quanto ausente — é o estado de todo produto salvo antes
+  // do campo existir.
+  if (payload.tituloShopee !== undefined && payload.tituloShopee !== "") {
+    if (typeof payload.tituloShopee !== "string") {
+      erros.tituloShopee = "Título para a Shopee inválido.";
+    } else if ([...payload.tituloShopee.trim()].length > LIMITE_TITULO_SHOPEE) {
+      erros.tituloShopee =
+        `O título para a Shopee deve ter no máximo ${LIMITE_TITULO_SHOPEE} caracteres.`;
+    }
   }
 
   if (presente("descricao") && !textoValido(payload.descricao)) {

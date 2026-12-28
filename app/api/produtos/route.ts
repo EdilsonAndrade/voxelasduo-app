@@ -59,6 +59,11 @@ export async function POST(request: Request) {
   const produto = await criarProduto({
     nome,
     slug,
+    // `.trim() || undefined` como em linkModelo3d: campo vazio vira **ausente**,
+    // nunca string vazia (EDI-158, LT-3). Gravar "" aqui encheria todo produto
+    // salvo de uma chave vazia — uma migração às avessas, que é justamente o que
+    // o FR-034 proíbe.
+    tituloShopee: (payload.tituloShopee as string | undefined)?.trim() || undefined,
     descricao: payload.descricao as string,
     preco: payload.preco as number,
     estoque: payload.estoque as number,
