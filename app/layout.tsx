@@ -3,6 +3,7 @@ import ChromeDoSite from "@/components/ChromeDoSite";
 import SiteFooter from "@/components/SiteFooter";
 import SiteHeader from "@/components/SiteHeader";
 import CarrinhoProvider from "@/components/carrinho/CarrinhoProvider";
+import { URL_WIDGET_CHAT, widgetChatLigado } from "@/lib/site/widgetChat";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -39,7 +40,7 @@ export default function RootLayout({
           href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700;800&family=Nunito:wght@400;600;700;800&family=Caveat:wght@500;700&display=swap"
         />
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
-        <script src="https://interasisai.com.br/widget/VoxelasDuo" async></script>
+        {widgetChatLigado() && <script src={URL_WIDGET_CHAT} async></script>}
       </head>
       <body>
         <CarrinhoProvider>
