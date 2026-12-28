@@ -18,3 +18,9 @@ tsconfig.tsbuildinfo
 .DS_Store
 atlas-credentials.env
 voxelasjson_google_clientid.json
+# testes de ponta a ponta (EDI-158)
+/test-results/
+/playwright-report/
+/blob-report/
+/playwright/.cache/
+/mongodb-binaries/
