@@ -55,6 +55,13 @@ import {
   type FichaTecnicaFormValores,
 } from "@/lib/produtos/fichaTecnicaFormulario";
 import { LIMITE_FOTOS_MERCADO_LIVRE } from "@/lib/estoque/canais/mercadoLivre/fotos";
+import { LIMITE_TITULO_SHOPEE } from "@/lib/models/produto";
+import PainelConteudoIA from "./PainelConteudoIA";
+import {
+  criarClienteConteudoProduto,
+  modoDubleLigado,
+} from "@/lib/conteudoProduto/criarCliente";
+import type { CenarioDuble } from "@/lib/conteudoProduto/clienteFalso";
 import { formatarPreco } from "@/lib/produtos/formato";
 import { limparCaminhoArquivo, urlAbrirPasta } from "@/lib/produtos/abrirPasta";
 import { montarTextoMarketplace, type TextoMarketplace } from "@/lib/produtos/textosMeta";
@@ -136,6 +143,8 @@ const SELO_SINCRONIZACAO: Record<SincronizacaoCampo, { texto: string; dica: stri
 export interface ProdutoFormValores {
   id?: string;
   nome: string;
+  /** Titulo longo para a Shopee (EDI-158) — vazio = nao preenchido, e o produto salva sem ele. */
+  tituloShopee: string;
   descricao: string;
   precoReais: string;
   estoque: string;
@@ -181,6 +190,7 @@ export interface ProdutoFormValores {
 
 const VAZIO: ProdutoFormValores = {
   nome: "",
+  tituloShopee: "",
   descricao: "",
   precoReais: "",
   estoque: "",
@@ -250,6 +260,21 @@ export default function ProdutoForm({
   const planoImpressaoId = doTempoImpressao?.planoId;
   const router = useRouter();
   const [valores, setValores] = useState(valoresIniciais);
+  // Painel de conteudo com IA (EDI-158). O cliente vem da fabrica: o painel nao
+  // sabe se fala com o servico ou com o duble, e trocar e so configuracao.
+  const [painelIaAberto, setPainelIaAberto] = useState(false);
+  const [cenarioIa, setCenarioIa] = useState<CenarioDuble>("sucesso");
+  const modoDuble = useMemo(() => modoDubleLigado(), []);
+  // Sem NEXT_PUBLIC_CATALOG_AI_URL e sem modo duble, a fabrica lanca. Aqui isso
+  // nao pode derrubar o formulario inteiro: quem nao configurou o servico de IA
+  // ainda precisa cadastrar produto. Sem cliente, o botao nem aparece.
+  const clienteIa = useMemo(() => {
+    try {
+      return criarClienteConteudoProduto(undefined, cenarioIa);
+    } catch {
+      return undefined;
+    }
+  }, [cenarioIa]);
   const [enviandoFoto, setEnviandoFoto] = useState(false);
   const [fotoArrastada, setFotoArrastada] = useState<number | null>(null);
   const [fotoAlvo, setFotoAlvo] = useState<number | null>(null);
@@ -606,6 +631,9 @@ export default function ProdutoForm({
     const preco = Math.round(parseFloat(valores.precoReais.replace(",", ".")) * 100);
     const payload = {
       nome: valores.nome,
+      // Campo vazio vai como string vazia e a rota converte para ausente
+      // (EDI-158, LT-3): nao gravamos "" no produto.
+      tituloShopee: valores.tituloShopee,
       descricao: valores.descricao,
       preco: Number.isFinite(preco) ? preco : 0,
       estoque: parseInt(valores.estoque, 10),
@@ -864,6 +892,69 @@ export default function ProdutoForm({
         </span>
         {camposErro.nome && <span className={styles.fieldError}>{camposErro.nome}</span>}
       </div>
+
+      <div className={styles.field}>
+        <label htmlFor="tituloShopee">Titulo Shopee (opcional)</label>
+        <input
+          id="tituloShopee"
+          value={valores.tituloShopee}
+          onChange={(e) => atualizarCampo("tituloShopee", e.target.value)}
+        />
+        <span
+          className={
+            [...valores.tituloShopee].length > LIMITE_TITULO_SHOPEE
+              ? styles.charCounterExcedido
+              : styles.charCounter
+          }
+        >
+          {[...valores.tituloShopee].length}/{LIMITE_TITULO_SHOPEE} &mdash; limite da Shopee
+        </span>
+        {camposErro.tituloShopee && (
+          <span className={styles.fieldError}>{camposErro.tituloShopee}</span>
+        )}
+      </div>
+
+      {clienteIa && (
+        <div className={styles.field}>
+          <button
+            type="button"
+            onClick={() => setPainelIaAberto(true)}
+            data-testid="abrir-painel-ia"
+          >
+            Gerar com IA
+          </button>
+        </div>
+      )}
+
+      {clienteIa && (
+      <PainelConteudoIA
+        aberto={painelIaAberto}
+        onFechar={() => setPainelIaAberto(false)}
+        cliente={clienteIa}
+        modoDuble={modoDuble}
+        cenario={cenarioIa}
+        onTrocarCenario={setCenarioIa}
+        valoresAtuais={{
+          nome: valores.nome,
+          tituloShopee: valores.tituloShopee,
+          descricao: valores.descricao,
+          embalagemEnvio: {
+            comprimentoCm: valores.embalagemEnvio.comprimentoCm,
+            larguraCm: valores.embalagemEnvio.larguraCm,
+            alturaCm: valores.embalagemEnvio.alturaCm,
+          },
+        }}
+        onAplicar={(novos) =>
+          setValores((atual) => ({
+            ...atual,
+            nome: novos.nome,
+            tituloShopee: novos.tituloShopee,
+            descricao: novos.descricao,
+            embalagemEnvio: { ...atual.embalagemEnvio, ...novos.embalagemEnvio },
+          }))
+        }
+      />
+      )}
 
       <fieldset className={styles.field}>
         <legend>Publicação na loja</legend>

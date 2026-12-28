@@ -7,6 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
+    "e2e": "playwright test --project=celular --project=desktop && playwright test --project=preparacao",
     "test": "vitest run",
     "seed": "tsx scripts/seed.ts",
     "seed:admin": "tsx scripts/seed-admin.ts",
@@ -21,6 +22,7 @@
     "@vercel/blob": "^2.8.0",
     "@vercel/config": "^0.7.0",
     "bcryptjs": "^3.0.3",
+    "heic-to": "^1.6.7",
     "mercadopago": "^3.6.0",
     "mongodb": "6.12.0",
     "next": "16.3.4",
@@ -30,6 +32,8 @@
     "resend": "^6.26.0"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@testing-library/react": "^16.3.3",
     "@types/bcryptjs": "^2.4.6",
     "@types/node": "26.4.1",
     "@types/react": "19.2.18",
@@ -37,6 +41,8 @@
     "dotenv": "^17.4.2",
     "eslint": "9.39.5",
     "eslint-config-next": "16.3.4",
+    "jsdom": "^29.1.1",
+    "mongodb-memory-server": "^12.1.0",
     "tsx": "^4.23.13",
     "typescript": "5.7.3",
     "vitest": "^4.1.11"

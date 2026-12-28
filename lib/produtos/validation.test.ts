@@ -436,3 +436,38 @@ describe("validarProduto", () => {
     });
   });
 });
+
+describe("título longo da Shopee (EDI-158)", () => {
+  it("aceita o payload sem o campo — ele é opcional", () => {
+    expect(validarProduto(payloadValido)).toEqual({});
+  });
+
+  it("aceita o campo vazio, que é o estado de todo produto salvo antes dele existir", () => {
+    expect(validarProduto({ ...payloadValido, tituloShopee: "" })).toEqual({});
+  });
+
+  it("aceita exatamente 120 caracteres", () => {
+    expect(validarProduto({ ...payloadValido, tituloShopee: "a".repeat(120) })).toEqual({});
+  });
+
+  it("recusa 121 caracteres citando a Shopee", () => {
+    const erros = validarProduto({ ...payloadValido, tituloShopee: "a".repeat(121) });
+
+    expect(erros.tituloShopee).toContain("Shopee");
+    expect(erros.tituloShopee).toContain("120");
+  });
+
+  it("conta caracteres e não bytes, para título acentuado caber", () => {
+    // 120 "ã" são 240 bytes em UTF-8; contar bytes recusaria um título válido.
+    expect(validarProduto({ ...payloadValido, tituloShopee: "ã".repeat(120) })).toEqual({});
+  });
+
+  it("recusa um valor que não é texto", () => {
+    expect(validarProduto({ ...payloadValido, tituloShopee: 42 })).toHaveProperty("tituloShopee");
+  });
+
+  it("na edição parcial, segue opcional", () => {
+    expect(validarProduto({ preco: 1000 }, { parcial: true })).toEqual({});
+    expect(validarProduto({ tituloShopee: "" }, { parcial: true })).toEqual({});
+  });
+});
