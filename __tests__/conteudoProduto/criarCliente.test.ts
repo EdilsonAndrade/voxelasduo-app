@@ -4,6 +4,7 @@ import { criarClienteHttp } from "@/lib/conteudoProduto/cliente";
 import {
   criarClienteConteudoProduto,
   modoDubleLigado,
+  painelDesativado,
 } from "@/lib/conteudoProduto/criarCliente";
 
 describe("modoDubleLigado", () => {
@@ -78,5 +79,34 @@ describe("criarClienteConteudoProduto", () => {
     expect(() => criarClienteConteudoProduto({ url: "   " })).toThrowError(
       /NEXT_PUBLIC_CATALOG_AI_MOCK/
     );
+  });
+});
+
+describe("painelDesativado (NEXT_PUBLIC_AI_PANEL_DISABLED)", () => {
+  it("mostra o painel quando a variável está ausente ou vazia", () => {
+    // O padrão tem de ser "mostra": quem desenvolve não configura nada.
+    expect(painelDesativado({})).toBe(false);
+    expect(painelDesativado({ desativado: "" })).toBe(false);
+    expect(painelDesativado({ desativado: "   " })).toBe(false);
+  });
+
+  it("esconde o painel com true, 1, yes ou sim, em qualquer caixa", () => {
+    for (const valor of ["true", "TRUE", " True ", "1", "yes", "sim", "SIM"]) {
+      expect(painelDesativado({ desativado: valor })).toBe(true);
+    }
+  });
+
+  it("mostra o painel diante de um valor que não desliga nada", () => {
+    // "false" e "0" são tentativas de ligar explicitamente: não podem esconder.
+    for (const valor of ["false", "0", "no", "nao", "talvez"]) {
+      expect(painelDesativado({ desativado: valor })).toBe(false);
+    }
+  });
+
+  it("não interfere na escolha entre serviço e dublê", () => {
+    // Esconder o painel é decisão de tela; qual cliente usar continua sendo das
+    // outras duas variáveis.
+    expect(modoDubleLigado({ mock: "1", desativado: "true" })).toBe(true);
+    expect(criarClienteConteudoProduto({ url: "http://x", desativado: "true" })).toBeDefined();
   });
 });

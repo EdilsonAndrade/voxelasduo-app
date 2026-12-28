@@ -60,6 +60,7 @@ import PainelConteudoIA from "./PainelConteudoIA";
 import {
   criarClienteConteudoProduto,
   modoDubleLigado,
+  painelDesativado,
 } from "@/lib/conteudoProduto/criarCliente";
 import type { CenarioDuble } from "@/lib/conteudoProduto/clienteFalso";
 import { formatarPreco } from "@/lib/produtos/formato";
@@ -275,6 +276,10 @@ export default function ProdutoForm({
       return undefined;
     }
   }, [cenarioIa]);
+  // NEXT_PUBLIC_AI_PANEL_DISABLED esconde o painel inteiro. Enquanto o servico
+  // de IA nao existe, o painel responde com um duble, e isso nao pode aparecer
+  // em producao.
+  const painelIaDisponivel = useMemo(() => !painelDesativado(), []);
   const [enviandoFoto, setEnviandoFoto] = useState(false);
   const [fotoArrastada, setFotoArrastada] = useState<number | null>(null);
   const [fotoAlvo, setFotoAlvo] = useState<number | null>(null);
@@ -914,7 +919,7 @@ export default function ProdutoForm({
         )}
       </div>
 
-      {clienteIa && (
+      {painelIaDisponivel && clienteIa && (
         <div className={styles.field}>
           <button
             type="button"
@@ -926,7 +931,7 @@ export default function ProdutoForm({
         </div>
       )}
 
-      {clienteIa && (
+      {painelIaDisponivel && clienteIa && (
       <PainelConteudoIA
         aberto={painelIaAberto}
         onFechar={() => setPainelIaAberto(false)}
