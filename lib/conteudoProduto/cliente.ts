@@ -35,6 +35,12 @@ function montarCorpo(pedido: PedidoConteudo): FormData {
   const nota = pedido.nota?.trim();
   if (nota) corpo.append("note", nota);
 
+  // Desligado de propósito, e explicitamente: no contrato 1.1 a ausência do
+  // campo significa `true`, então omiti-lo faria cada geração produzir três
+  // imagens — cobradas por imagem — que este painel ainda não sabe mostrar.
+  // O painel de seleção (EDI-160, fase D) troca isto pela escolha do vendedor.
+  corpo.append("generate_images", "false");
+
   return corpo;
 }
 

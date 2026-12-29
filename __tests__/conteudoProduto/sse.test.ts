@@ -200,9 +200,16 @@ describe("o exemplo do contrato", () => {
   it.skipIf(!existsSync(CAMINHO_CONTRATO))(
     "mantém-se igual ao bloco da seção 5 do contrato",
     () => {
-      const contrato = readFileSync(CAMINHO_CONTRATO, "utf-8");
+      // O contrato vem de outro repositório, e no Windows o git entrega o
+      // arquivo com CRLF (`core.autocrlf`). Sem normalizar, nenhum bloco casa
+      // e o teste acusa "o contrato mudou" quando só a quebra de linha mudou.
+      const contrato = readFileSync(CAMINHO_CONTRATO, "utf-8").replace(/\r\n/g, "\n");
       const blocos = [...contrato.matchAll(/^```text\n([\s\S]*?)^```/gm)].map((m) => m[1]);
-      const sucesso = blocos.find((b) => b.includes("event: done"));
+      // O primeiro fluxo completo é o da seção 5: a 1.1 acrescentou exemplos
+      // com imagens, que também terminam em `done` mas não são este.
+      const sucesso = blocos.find(
+        (b) => b.includes("event: done") && !b.includes("event: image")
+      );
 
       expect(
         sucesso,
