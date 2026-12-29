@@ -28,6 +28,7 @@ import {
   reduzir,
 } from "@/lib/conteudoProduto/estadoExecucao";
 import { adicionarFotos, motivoBloqueioEnvio, removerFoto } from "@/lib/conteudoProduto/fotos";
+import { descreverMedidas, medidasQueFaltam } from "@/lib/conteudoProduto/medidas";
 import { mensagemDeErro } from "@/lib/conteudoProduto/mensagensErro";
 import { prepararFotos } from "@/lib/conteudoProduto/prepararFotos";
 import { contarTitulo, recortarParaLimite } from "@/lib/conteudoProduto/titulos";
@@ -388,19 +389,29 @@ export default function PainelConteudoIA({
               {estado.dimensoes && (
                 <div className={styles.campo} data-testid="dimensoes">
                   <span className={styles.rotulo}>Medidas</span>
-                  {estado.dimensoes.source === "unknown" ? (
+                  {descreverMedidas(estado.dimensoes) === null ? (
                     <p className={styles.semMedida} data-testid="dimensoes-desconhecidas">
                       Não foi possível estabelecer as medidas pelas fotos nem pela observação.
                       Preencha à mão se precisar.
                     </p>
                   ) : (
-                    <p>
-                      {estado.dimensoes.length_cm} × {estado.dimensoes.width_cm} ×{" "}
-                      {estado.dimensoes.height_cm} cm{" "}
-                      <small className={styles.origem}>
-                        ({ORIGEM_LEGIVEL[estado.dimensoes.source]})
-                      </small>
-                    </p>
+                    <>
+                      <p>
+                        {descreverMedidas(estado.dimensoes)}{" "}
+                        <small className={styles.origem}>
+                          ({ORIGEM_LEGIVEL[estado.dimensoes.source]})
+                        </small>
+                      </p>
+                      {/* Uma nota como "20cm de altura" estabelece uma medida só. Dizer
+                          quais faltam é mais útil que esconder que o tamanho está pela
+                          metade, e evita o vendedor publicar achando que deu as três. */}
+                      {medidasQueFaltam(estado.dimensoes).length > 0 && (
+                        <p className={styles.semMedida} data-testid="medidas-parciais">
+                          Falta {medidasQueFaltam(estado.dimensoes).join(" e ")}. Preencha à mão
+                          se precisar.
+                        </p>
+                      )}
+                    </>
                   )}
                 </div>
               )}
