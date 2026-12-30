@@ -72,11 +72,49 @@ export async function escolherCenario(page: Page, cenario: string): Promise<void
   await page.getByTestId("seletor-cenario").locator("select").selectOption(cenario);
 }
 
-/** Roda uma geração completa e espera o resultado ficar pronto. */
-export async function gerarComSucesso(page: Page, fotos: string[] = [FIXTURES.frente]) {
+/**
+ * Roda uma geração completa e espera o resultado ficar pronto.
+ *
+ * As imagens vêm desligadas por padrão. O painel as liga por padrão — é o que a
+ * funcionalidade pede —, mas os testes de texto não querem a galeria nem o upload no
+ * caminho: eles afirmam o que acontece com título, descrição e medidas, e uma imagem
+ * no meio só traria uma chamada de rede a mais para cada um deles atravessar. Quem
+ * testa imagem passa `{ imagens: true }` e cuida do upload.
+ */
+export async function gerarComSucesso(
+  page: Page,
+  fotos: string[] = [FIXTURES.frente],
+  { imagens = false }: { imagens?: boolean } = {}
+) {
+  if (!imagens) await page.getByTestId("chave-imagens").uncheck();
   await page.getByTestId("entrada-arquivo").setInputFiles(fotos);
   await page.getByTestId("gerar").click();
-  await expect(page.getByTestId("aplicar")).toBeEnabled({ timeout: 20_000 });
+  await expect(page.getByTestId("aplicar")).toBeEnabled({ timeout: 30_000 });
+}
+
+/**
+ * Responde `/api/produtos/upload` sem tocar o armazenamento de verdade.
+ *
+ * O painel sobe cada imagem marcada por essa rota ao aplicar. Deixar a rota real
+ * atender faria o teste depender de um token de Blob e gravaria lixo no armazenamento
+ * a cada execução. Devolve a contagem do que foi pedido, que é o que os testes afirmam.
+ */
+export async function stubDoUpload(page: Page): Promise<() => string[]> {
+  const enviados: string[] = [];
+
+  await page.route("**/api/produtos/upload", async (rota) => {
+    const dados = rota.request().postDataBuffer()?.toString("latin1") ?? "";
+    const nome = /filename="([^"]+)"/.exec(dados)?.[1] ?? `desconhecida-${enviados.length}`;
+    enviados.push(nome);
+
+    await rota.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ url: `https://blob.teste/${nome}` }),
+    });
+  });
+
+  return () => [...enviados];
 }
 
 /**

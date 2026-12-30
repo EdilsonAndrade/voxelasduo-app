@@ -18,6 +18,8 @@ export interface CamposPreenchiveis {
     larguraCm: string;
     alturaCm: string;
   };
+  /** As fotos já salvas no produto, na ordem da galeria e do anúncio. */
+  fotos: string[];
 }
 
 /** O que o painel tem na tela na hora de aplicar, já com as edições do vendedor. */
@@ -25,6 +27,8 @@ export interface RascunhoAplicavel {
   titulos?: Titulos;
   descricao: string;
   dimensoes?: Dimensoes;
+  /** URLs das imagens geradas que o vendedor marcou, já salvas no armazenamento. */
+  fotosGeradas?: string[];
 }
 
 /**
@@ -45,6 +49,11 @@ function medidaParaCampo(valor: number | null | undefined): string | undefined {
  * Quando a origem das medidas é `unknown`, os três campos de medida ficam como
  * estavam (AR-1). O vendedor pode tê-los preenchido à mão antes de abrir o
  * painel, e apagar isso porque a IA não soube medir seria perder trabalho dele.
+ *
+ * As imagens geradas **somam** às fotos que já estavam, no fim e nessa ordem (FR-038).
+ * Substituir seria destruir as fotos de verdade do produto — justamente as que o
+ * serviço usou como base — e a primeira foto é a capa do anúncio, então entrar por
+ * cima mudaria a capa sem o vendedor pedir.
  */
 export function aplicarAoFormulario<T extends CamposPreenchiveis>(
   atuais: T,
@@ -55,6 +64,7 @@ export function aplicarAoFormulario<T extends CamposPreenchiveis>(
 
   return {
     ...atuais,
+    fotos: [...atuais.fotos, ...(rascunho.fotosGeradas ?? [])],
     nome: rascunho.titulos?.short ?? atuais.nome,
     tituloShopee: rascunho.titulos?.long ?? atuais.tituloShopee,
     descricao: rascunho.descricao || atuais.descricao,

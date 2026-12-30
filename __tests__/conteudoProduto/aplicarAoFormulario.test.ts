@@ -14,6 +14,7 @@ const VAZIO: CamposPreenchiveis = {
   tituloShopee: "",
   descricao: "",
   embalagemEnvio: { comprimentoCm: "", larguraCm: "", alturaCm: "" },
+  fotos: [],
 };
 
 const RASCUNHO: RascunhoAplicavel = {
@@ -178,6 +179,7 @@ describe("camposQueSeraoSobrescritos", () => {
       tituloShopee: "Suporte longo",
       descricao: "Minha descrição",
       embalagemEnvio: { comprimentoCm: "30", larguraCm: "", alturaCm: "" },
+      fotos: [],
     };
 
     expect(camposQueSeraoSobrescritos(preenchido, RASCUNHO)).toEqual([

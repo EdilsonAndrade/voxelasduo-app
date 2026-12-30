@@ -200,9 +200,16 @@ describe("o exemplo do contrato", () => {
   it.skipIf(!existsSync(CAMINHO_CONTRATO))(
     "mantém-se igual ao bloco da seção 5 do contrato",
     () => {
-      const contrato = readFileSync(CAMINHO_CONTRATO, "utf-8");
+      // O contrato vem de outro repositório, e no Windows o git entrega o
+      // arquivo com CRLF (`core.autocrlf`). Sem normalizar, nenhum bloco casa
+      // e o teste acusa "o contrato mudou" quando só a quebra de linha mudou.
+      const contrato = readFileSync(CAMINHO_CONTRATO, "utf-8").replace(/\r\n/g, "\n");
       const blocos = [...contrato.matchAll(/^```text\n([\s\S]*?)^```/gm)].map((m) => m[1]);
-      const sucesso = blocos.find((b) => b.includes("event: done"));
+      // O primeiro fluxo completo é o da seção 5: a 1.1 acrescentou exemplos
+      // com imagens, que também terminam em `done` mas não são este.
+      const sucesso = blocos.find(
+        (b) => b.includes("event: done") && !b.includes("event: image")
+      );
 
       expect(
         sucesso,
@@ -214,4 +221,38 @@ describe("o exemplo do contrato", () => {
       ).toBe(EXEMPLO_SECAO_5.trim());
     }
   );
+});
+
+// --- Contrato 1.1: os eventos de imagem (EDI-160, T024) ---
+
+describe("os eventos de imagem", () => {
+  it("reconhece `image` e entrega os campos do fio", () => {
+    const quadro = {
+      nome: "image",
+      dados: JSON.stringify({
+        kind: "scene",
+        position: 1,
+        media_type: "image/jpeg",
+        data_base64: "/9j/abc",
+      }),
+    };
+
+    expect(interpretarQuadro(quadro)).toEqual({
+      nome: "image",
+      dados: { kind: "scene", position: 1, media_type: "image/jpeg", data_base64: "/9j/abc" },
+    });
+  });
+
+  it("reconhece `image_summary`", () => {
+    const quadro = {
+      nome: "image_summary",
+      dados: JSON.stringify({ requested: 3, delivered: 4, measurement_included: true }),
+    };
+
+    expect(interpretarQuadro(quadro)?.nome).toBe("image_summary");
+  });
+
+  it("segue ignorando um nome que não conhece, sem derrubar a execução", () => {
+    expect(interpretarQuadro({ nome: "thumbnail", dados: "{}" })).toBeUndefined();
+  });
 });

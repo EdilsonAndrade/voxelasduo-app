@@ -948,6 +948,7 @@ export default function ProdutoForm({
             larguraCm: valores.embalagemEnvio.larguraCm,
             alturaCm: valores.embalagemEnvio.alturaCm,
           },
+          fotos: valores.fotos,
         }}
         onAplicar={(novos) =>
           setValores((atual) => ({
@@ -956,6 +957,9 @@ export default function ProdutoForm({
             tituloShopee: novos.tituloShopee,
             descricao: novos.descricao,
             embalagemEnvio: { ...atual.embalagemEnvio, ...novos.embalagemEnvio },
+            // As imagens geradas entram no fim das que já existem; o painel já subiu
+            // cada uma e mandou a URL (EDI-160, FR-038).
+            fotos: novos.fotos,
           }))
         }
       />
@@ -1946,6 +1950,7 @@ export default function ProdutoForm({
               <div
                 key={url}
                 className={classes.join(" ")}
+                data-testid="foto-produto"
                 draggable
                 onDragStart={() => setFotoArrastada(index)}
                 onDragOver={(evento) => {

@@ -17,8 +17,18 @@
  */
 
 import { MENSAGEM_FORA_DE_ORDEM, MENSAGEM_INCOMPLETA, mensagemDeErro } from "./mensagensErro";
-import { ORDEM_EVENTOS } from "./tipos";
-import type { Dimensoes, EventoConteudo, NomeEvento, Objecao, Titulos } from "./tipos";
+import { MINIMO_IMAGENS, ORDEM_EVENTOS } from "./tipos";
+import { alternar, ordenarImagens } from "./selecaoImagens";
+import type {
+  CodigoErro,
+  Dimensoes,
+  EventoConteudo,
+  ImagemGerada,
+  NomeEvento,
+  Objecao,
+  ResumoImagens,
+  Titulos,
+} from "./tipos";
 
 export type FaseExecucao = "ocioso" | "enviando" | "recebendo" | "completo" | "falhou" | "aplicado";
 
@@ -28,21 +38,80 @@ export interface EstadoExecucao {
   descricao: string;
   dimensoes?: Dimensoes;
   objecoes?: Objecao[];
+  /** As imagens que chegaram, já ordenadas por `position`. */
+  imagens: ImagemGerada[];
+  /** Quais imagens o vendedor quer aplicar, por `position`. */
+  selecionadas: ReadonlySet<number>;
+  /** O fecho da parte de imagens, quando chegou. */
+  resumoImagens?: ResumoImagens;
   /** Mensagem pronta para a tela; só preenchida na fase `falhou`. */
   erro?: string;
+  /**
+   * O código da falha, quando ela veio do serviço.
+   *
+   * Existe por um motivo só: uma falha de imagem não invalida o texto que já chegou
+   * (FR-039), e distinguir "as imagens falharam" de "a execução falhou" exige o código,
+   * não a frase.
+   */
+  codigoErro?: CodigoErro;
   /** O último evento de resultado aceito, para checar a ordem. */
   ultimoEvento?: NomeEvento;
+  /** O que esta execução pediu, para saber qual evento pode abrir o fluxo. */
+  pediu: PartesPedidas;
 }
 
+/** O que a execução pediu, que é o que decide qual evento pode abrir o fluxo. */
+export interface PartesPedidas {
+  texto: boolean;
+  objecoes: boolean;
+  imagens: boolean;
+  /**
+   * Quantas imagens de cena foram pedidas.
+   *
+   * O painel precisa disto antes de a primeira chegar: é o que permite mostrar um lugar
+   * reservado por imagem que ainda vem, em vez de uma galeria vazia que parece terminada.
+   */
+  quantidade: number;
+}
+
+export const PEDIU_TUDO: PartesPedidas = {
+  texto: true,
+  objecoes: true,
+  imagens: true,
+  quantidade: MINIMO_IMAGENS,
+};
+
 export type AcaoExecucao =
-  | { tipo: "enviar" }
+  | { tipo: "enviar"; pediu?: PartesPedidas }
   | { tipo: "evento"; evento: EventoConteudo }
   | { tipo: "falhar"; mensagem: string }
   | { tipo: "fluxoAcabou" }
   | { tipo: "aplicar" }
+  | { tipo: "alternarImagem"; position: number }
   | { tipo: "reiniciar" };
 
-export const ESTADO_INICIAL: EstadoExecucao = { fase: "ocioso", descricao: "" };
+export const ESTADO_INICIAL: EstadoExecucao = {
+  fase: "ocioso",
+  descricao: "",
+  imagens: [],
+  selecionadas: new Set(),
+  pediu: PEDIU_TUDO,
+};
+
+/**
+ * Qual evento tem de abrir o fluxo, dado o que foi pedido.
+ *
+ * Mantém SR-2 com dentes depois da 1.1. Aceitar qualquer evento na abertura seria mais
+ * simples e perderia justamente o que a regra pega: um serviço que esqueceu os títulos
+ * quando os títulos foram pedidos.
+ */
+function primeiroEsperado(pediu: PartesPedidas): NomeEvento {
+  if (pediu.texto) return "titles";
+  // Sem texto, as dimensões continuam vindo — elas acompanham a chamada de fatos, não a
+  // chave do texto (contrato 1.1 § 2.1).
+  if (pediu.objecoes) return "dimensions";
+  return "image";
+}
 
 /** Posição do evento na ordem fixa do contrato; `error` não entra na ordem. */
 function posicao(nome: NomeEvento): number {
@@ -55,16 +124,21 @@ function posicao(nome: NomeEvento): number {
  * `description` pode repetir; os outros só avançam. Comparar posições cobre
  * tanto o salto para trás quanto o pulo de etapa sem precisar listar os casos.
  */
-function ordemValida(anterior: NomeEvento | undefined, proximo: NomeEvento): boolean {
-  if (anterior === undefined) return proximo === "titles";
-  if (proximo === "description" && anterior === "description") return true;
+function ordemValida(
+  anterior: NomeEvento | undefined,
+  proximo: NomeEvento,
+  pediu: PartesPedidas
+): boolean {
+  if (anterior === undefined) return proximo === primeiroEsperado(pediu);
+  // `description` e `image` repetem; os outros só avançam.
+  if (anterior === proximo && (proximo === "description" || proximo === "image")) return true;
   return posicao(proximo) > posicao(anterior);
 }
 
 export function reduzir(estado: EstadoExecucao, acao: AcaoExecucao): EstadoExecucao {
   switch (acao.tipo) {
     case "enviar":
-      return { ...ESTADO_INICIAL, fase: "enviando" };
+      return { ...ESTADO_INICIAL, fase: "enviando", pediu: acao.pediu ?? PEDIU_TUDO };
 
     case "falhar":
       return { ...estado, fase: "falhou", erro: acao.mensagem };
@@ -76,7 +150,14 @@ export function reduzir(estado: EstadoExecucao, acao: AcaoExecucao): EstadoExecu
         : { ...estado, fase: "falhou", erro: MENSAGEM_INCOMPLETA };
 
     case "aplicar":
-      return estado.fase === "completo" ? { ...estado, fase: "aplicado" } : estado;
+      return podeAplicar(estado) ? { ...estado, fase: "aplicado" } : estado;
+
+    case "alternarImagem": {
+      // `alternar` recusa desmarcar a última e devolve a mesma seleção; devolver o
+      // mesmo estado nesse caso evita uma renderização à toa.
+      const selecionadas = alternar(estado.selecionadas, acao.position);
+      return selecionadas === estado.selecionadas ? estado : { ...estado, selecionadas };
+    }
 
     case "reiniciar":
       return ESTADO_INICIAL;
@@ -86,10 +167,15 @@ export function reduzir(estado: EstadoExecucao, acao: AcaoExecucao): EstadoExecu
 
       if (evento.nome === "error") {
         // Encerra a execução: nada vem depois, e `done` não vem (ER-1).
-        return { ...estado, fase: "falhou", erro: mensagemDeErro(evento.dados) };
+        return {
+          ...estado,
+          fase: "falhou",
+          erro: mensagemDeErro(evento.dados),
+          codigoErro: evento.dados.code,
+        };
       }
 
-      if (!ordemValida(estado.ultimoEvento, evento.nome)) {
+      if (!ordemValida(estado.ultimoEvento, evento.nome, estado.pediu)) {
         return { ...estado, fase: "falhou", erro: MENSAGEM_FORA_DE_ORDEM };
       }
 
@@ -105,6 +191,16 @@ export function reduzir(estado: EstadoExecucao, acao: AcaoExecucao): EstadoExecu
           return { ...base, dimensoes: evento.dados };
         case "objections":
           return { ...base, objecoes: evento.dados.items };
+        case "image": {
+          // Toda imagem que chega já entra selecionada (FR-035): o caminho mais comum é
+          // querer todas, e o vendedor desmarca o que não quiser.
+          const imagens = ordenarImagens([...estado.imagens, evento.dados]);
+          const selecionadas = new Set(estado.selecionadas);
+          selecionadas.add(evento.dados.position);
+          return { ...base, imagens, selecionadas };
+        }
+        case "image_summary":
+          return { ...base, resumoImagens: evento.dados };
         case "done":
           return { ...base, fase: "completo" };
       }
@@ -114,7 +210,36 @@ export function reduzir(estado: EstadoExecucao, acao: AcaoExecucao): EstadoExecu
 
 /** `true` quando "Aplicar ao produto" pode aparecer (SR-1). */
 export function podeAplicar(estado: EstadoExecucao): boolean {
-  return estado.fase === "completo" || estado.fase === "aplicado";
+  if (estado.fase === "completo" || estado.fase === "aplicado") return true;
+  return soAsImagensFalharam(estado);
+}
+
+/**
+ * `true` quando a execução parou numa falha de imagem **depois** de já ter entregado texto.
+ *
+ * O texto que chegou é válido e o vendedor esperou por ele; bloquear "Aplicar" porque as
+ * imagens não saíram cobraria a espera inteira de novo por uma parte que ele talvez nem
+ * fosse usar (FR-039). Vale só para a falha de imagem: qualquer outra falha quer dizer que
+ * o próprio texto está pela metade, e aí aplicar é que seria o erro.
+ */
+export function soAsImagensFalharam(estado: EstadoExecucao): boolean {
+  if (estado.fase !== "falhou" || estado.codigoErro !== "image_provider_failed") return false;
+  return estado.titulos !== undefined || estado.descricao !== "" || estado.objecoes !== undefined;
+}
+
+/**
+ * Quantas imagens de cena ainda não chegaram nesta execução.
+ *
+ * Zero quando as imagens não foram pedidas, quando já chegaram todas, ou quando o
+ * resumo fechou a parte de imagens — depois do resumo, o que não veio não vem mais, e
+ * continuar mostrando lugar reservado seria prometer uma imagem que não existe.
+ */
+export function imagensAindaVindo(estado: EstadoExecucao): number {
+  if (!estado.pediu.imagens || estado.resumoImagens !== undefined) return 0;
+  if (!emAndamento(estado)) return 0;
+
+  const cenas = estado.imagens.filter((imagem) => imagem.kind === "scene").length;
+  return Math.max(0, estado.pediu.quantidade - cenas);
 }
 
 /** `true` enquanto a execução está em andamento. */
