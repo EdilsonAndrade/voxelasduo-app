@@ -24,15 +24,29 @@ import { CENARIOS, ROTULO_CENARIO, type CenarioDuble } from "@/lib/conteudoProdu
 import {
   ESTADO_INICIAL,
   emAndamento,
+  imagensAindaVindo,
   podeAplicar,
   reduzir,
+  soAsImagensFalharam,
 } from "@/lib/conteudoProduto/estadoExecucao";
+import { enviarImagensSelecionadas } from "@/lib/conteudoProduto/enviarImagens";
+import {
+  avisoDeFaltantes,
+  comoDataUrl,
+  podeDesmarcar,
+} from "@/lib/conteudoProduto/selecaoImagens";
 import { adicionarFotos, motivoBloqueioEnvio, removerFoto } from "@/lib/conteudoProduto/fotos";
 import { descreverMedidas, medidasQueFaltam } from "@/lib/conteudoProduto/medidas";
 import { mensagemDeErro } from "@/lib/conteudoProduto/mensagensErro";
 import { prepararFotos } from "@/lib/conteudoProduto/prepararFotos";
 import { contarTitulo, recortarParaLimite } from "@/lib/conteudoProduto/titulos";
-import { MAXIMO_FOTOS, type ClienteConteudoProduto } from "@/lib/conteudoProduto/tipos";
+import {
+  FOTOS_NO_MERCADO_LIVRE,
+  MAXIMO_FOTOS,
+  MAXIMO_IMAGENS,
+  MINIMO_IMAGENS,
+  type ClienteConteudoProduto,
+} from "@/lib/conteudoProduto/tipos";
 import styles from "./painelConteudoIA.module.css";
 
 export interface PainelConteudoIAProps {
@@ -73,6 +87,13 @@ export default function PainelConteudoIA({
   const [tituloLongo, setTituloLongo] = useState<string | undefined>();
   const [descricaoEditada, setDescricaoEditada] = useState<string | undefined>();
   const [copiado, setCopiado] = useState(false);
+  // O que gerar nesta execução. Tudo ligado por padrão: é o caminho comum, e quem
+  // quiser subir foto à mão ou escrever o próprio título desliga a parte que não quer.
+  const [gerarImagens, setGerarImagens] = useState(true);
+  const [gerarTexto, setGerarTexto] = useState(true);
+  const [gerarObjecoes, setGerarObjecoes] = useState(true);
+  const [quantidadeImagens, setQuantidadeImagens] = useState(MINIMO_IMAGENS);
+  const [enviandoImagens, setEnviandoImagens] = useState(false);
 
   const abortRef = useRef<AbortController | null>(null);
   const entradaArquivo = useRef<HTMLInputElement>(null);
@@ -118,12 +139,26 @@ export default function PainelConteudoIA({
       setAvisos([bloqueio]);
       return;
     }
+    if (!gerarImagens && !gerarTexto && !gerarObjecoes) {
+      // O serviço também recusa, com `nothing_requested`. Recusar aqui poupa o
+      // caminho inteiro — preparar as fotos, subir e esperar — por um erro certo.
+      setAvisos(["Escolha ao menos uma coisa para gerar: imagens, texto ou objeções."]);
+      return;
+    }
 
     setAvisos([]);
     setTituloCurto(undefined);
     setTituloLongo(undefined);
     setDescricaoEditada(undefined);
-    despachar({ tipo: "enviar" });
+    despachar({
+      tipo: "enviar",
+      pediu: {
+        texto: gerarTexto,
+        objecoes: gerarObjecoes,
+        imagens: gerarImagens,
+        quantidade: quantidadeImagens,
+      },
+    });
 
     const controle = new AbortController();
     abortRef.current = controle;
@@ -142,7 +177,15 @@ export default function PainelConteudoIA({
     }
 
     try {
-      for await (const evento of cliente.gerar({ fotos: preparadas, nota }, controle.signal)) {
+      const pedido = {
+        fotos: preparadas,
+        nota,
+        gerarImagens,
+        gerarTexto,
+        gerarObjecoes,
+        quantidadeImagens,
+      };
+      for await (const evento of cliente.gerar(pedido, controle.signal)) {
         if (controle.signal.aborted) return;
         despachar({ tipo: "evento", evento });
       }
@@ -167,16 +210,66 @@ export default function PainelConteudoIA({
     if (estado.fase === "falhou") despachar({ tipo: "reiniciar" });
   }
 
-  function aplicar() {
+  /**
+   * Sobe as imagens marcadas e leva tudo para o formulário, num clique só (US3).
+   *
+   * As imagens sobem antes de escrever no formulário porque o formulário guarda fotos
+   * como URL, e a URL só existe depois do upload. Se nenhuma subir, o texto ainda é
+   * aplicado: o vendedor não perde o que a IA escreveu por causa do armazenamento.
+   */
+  async function aplicar() {
+    setEnviandoImagens(true);
+    let fotosGeradas: string[] = [];
+
+    try {
+      if (estado.imagens.length > 0 && estado.selecionadas.size > 0) {
+        const { urls, falhas } = await enviarImagensSelecionadas(
+          estado.imagens,
+          estado.selecionadas
+        );
+        fotosGeradas = urls;
+        if (falhas.length > 0) setAvisos(falhas);
+      }
+    } finally {
+      setEnviandoImagens(false);
+    }
+
     onAplicar(
       aplicarAoFormulario(valoresAtuais, {
         titulos: titulos ? { short: curto, long: longo } : undefined,
         descricao,
         dimensoes: estado.dimensoes,
+        fotosGeradas,
       })
     );
     despachar({ tipo: "aplicar" });
   }
+
+  const aviso = avisoDeFaltantes(estado.resumoImagens);
+  const marcadas = estado.selecionadas.size;
+  /**
+   * Quantas imagens ainda estão sendo geradas.
+   *
+   * As imagens demoram muito mais que o texto e chegam uma a uma, então sem isto o painel
+   * fica parecendo pronto — texto completo, galeria com duas fotos — enquanto a terceira
+   * ainda está sendo feita, e o vendedor aplica sem ela.
+   */
+  const faltamChegar = imagensAindaVindo(estado);
+  /** Há imagem travada em marcada? Só quando sobrou uma — vale a explicação. */
+  const travaVisivel = estado.imagens.length > 1 && marcadas === 1;
+  /**
+   * Há algo na tela para revisar?
+   *
+   * Antes isto era `titulos`, o que escondia a galeria inteira numa execução só de
+   * imagens: sem título não havia seção de resultado, e as fotos não apareciam.
+   */
+  const temResultado =
+    faltamChegar > 0 ||
+    titulos !== undefined ||
+    estado.descricao !== "" ||
+    estado.dimensoes !== undefined ||
+    estado.objecoes !== undefined ||
+    estado.imagens.length > 0;
 
   const sobrescritos = useMemo(
     () =>
@@ -313,6 +406,70 @@ export default function PainelConteudoIA({
             />
           </label>
 
+          <fieldset className={styles.oQueGerar} data-testid="o-que-gerar">
+            <legend className={styles.rotulo}>O que gerar</legend>
+
+            <label className={styles.chave}>
+              <input
+                type="checkbox"
+                checked={gerarTexto}
+                onChange={(e) => setGerarTexto(e.target.checked)}
+                data-testid="chave-texto"
+              />
+              Título e descrição
+            </label>
+            <label className={styles.chave}>
+              <input
+                type="checkbox"
+                checked={gerarObjecoes}
+                onChange={(e) => setGerarObjecoes(e.target.checked)}
+                data-testid="chave-objecoes"
+              />
+              Dúvidas do comprador
+            </label>
+            <label className={styles.chave}>
+              <input
+                type="checkbox"
+                checked={gerarImagens}
+                onChange={(e) => setGerarImagens(e.target.checked)}
+                data-testid="chave-imagens"
+              />
+              Imagens do produto
+            </label>
+
+            {gerarImagens && (
+              <label className={styles.contagemImagens}>
+                <span>Quantas imagens</span>
+                <input
+                  type="number"
+                  min={MINIMO_IMAGENS}
+                  max={MAXIMO_IMAGENS}
+                  step={1}
+                  value={quantidadeImagens}
+                  inputMode="numeric"
+                  onChange={(e) => {
+                    // Prende no intervalo aqui: o serviço recusa fora de 3 a 9, e deixar
+                    // o vendedor digitar 12 só para receber erro depois é desperdiçar o
+                    // clique dele.
+                    const pedido = Number(e.target.value);
+                    if (!Number.isFinite(pedido)) return;
+                    setQuantidadeImagens(
+                      Math.min(MAXIMO_IMAGENS, Math.max(MINIMO_IMAGENS, Math.round(pedido)))
+                    );
+                  }}
+                  data-testid="quantidade-imagens"
+                />
+              </label>
+            )}
+
+            {gerarImagens && quantidadeImagens > FOTOS_NO_MERCADO_LIVRE && (
+              <p className={styles.avisoMercadoLivre} data-testid="aviso-mercado-livre">
+                O Mercado Livre publica no máximo {FOTOS_NO_MERCADO_LIVRE} fotos por anúncio.
+                As demais ficam no site, mas não vão para o anúncio.
+              </p>
+            )}
+          </fieldset>
+
           {avisos.length > 0 && (
             <ul className={styles.avisos} data-testid="avisos">
               {avisos.map((aviso) => (
@@ -324,17 +481,31 @@ export default function PainelConteudoIA({
           {estado.fase === "falhou" && (
             <p className={styles.erro} role="alert" data-testid="erro">
               {estado.erro}
+              {/* Uma falha de imagem para a execução mas não invalida o texto que já
+                  chegou; dizer isso evita o vendedor gerar tudo de novo à toa (FR-039). */}
+              {soAsImagensFalharam(estado) && (
+                <>
+                  {" "}
+                  <span data-testid="texto-ainda-vale">
+                    O texto acima continua valendo e pode ser aplicado.
+                  </span>
+                </>
+              )}
             </p>
           )}
 
           {rodando && (
             <p className={styles.carregando} role="status" data-testid="carregando">
-              Gerando o conteúdo… isso leva alguns segundos.
+              {estado.pediu.imagens
+                ? "Gerando o conteúdo… as imagens levam cerca de um minuto."
+                : "Gerando o conteúdo… isso leva alguns segundos."}
             </p>
           )}
 
-          {titulos && (
+          {temResultado && (
             <section className={styles.resultado} data-testid="resultado">
+              {titulos && (
+              <>
               <label className={styles.campo}>
                 <span className={styles.rotulo}>Título curto — Mercado Livre</span>
                 <input
@@ -385,6 +556,8 @@ export default function PainelConteudoIA({
                   data-testid="descricao"
                 />
               </label>
+              </>
+              )}
 
               {estado.dimensoes && (
                 <div className={styles.campo} data-testid="dimensoes">
@@ -431,6 +604,94 @@ export default function PainelConteudoIA({
                   </dl>
                 </div>
               )}
+
+              {aviso && (
+                <p className={styles.semMedida} role="status" data-testid="imagens-faltando">
+                  {aviso}
+                </p>
+              )}
+
+              {(estado.imagens.length > 0 || faltamChegar > 0) && (
+                <div className={styles.campo} data-testid="galeria">
+                  <span className={styles.rotulo}>
+                    {faltamChegar > 0
+                      ? `Gerando as imagens… ${estado.imagens.length} ${
+                          estado.imagens.length === 1 ? "pronta" : "prontas"
+                        }`
+                      : `Imagens geradas (${marcadas} de ${estado.imagens.length} marcadas)`}
+                  </span>
+                  <p className={styles.nota} role={faltamChegar > 0 ? "status" : undefined}>
+                    {faltamChegar > 0
+                      ? `Faltam ${faltamChegar} — cada uma aparece aqui assim que fica pronta. Espere acabar antes de aplicar.`
+                      : "As marcadas entram no fim das fotos do produto quando você aplicar. A primeira foto do produto continua sendo a capa do anúncio."}
+                  </p>
+                  <ul className={styles.galeria}>
+                    {estado.imagens.map((imagem) => {
+                      const marcada = estado.selecionadas.has(imagem.position);
+                      // A última marcada não desmarca (FR-036): desabilitar o controle
+                      // explica a regra sem precisar de uma mensagem de erro depois.
+                      const travada = marcada && !podeDesmarcar(estado.selecionadas, imagem.position);
+
+                      return (
+                        <li key={imagem.position} className={styles.itemGaleria}>
+                          <label
+                            className={marcada ? styles.imagemMarcada : styles.imagemDesmarcada}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={marcada}
+                              disabled={travada}
+                              onChange={() =>
+                                despachar({ tipo: "alternarImagem", position: imagem.position })
+                              }
+                              data-testid={`imagem-${imagem.position}`}
+                            />
+                            {/* `next/image` não serve aqui: a fonte é um data URL que só
+                                existe nesta sessão, e o otimizador precisa de uma URL que
+                                ele possa buscar. */}
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={comoDataUrl(imagem)}
+                              alt={
+                                imagem.kind === "measurement"
+                                  ? "Imagem com as medidas do produto"
+                                  : `Imagem ${imagem.position + 1} do produto`
+                              }
+                              className={styles.miniatura}
+                            />
+                            <small>
+                              {imagem.kind === "measurement"
+                                ? "Medidas"
+                                : `Imagem ${imagem.position + 1}`}
+                            </small>
+                          </label>
+                        </li>
+                      );
+                    })}
+
+                    {/* Um lugar reservado por imagem que ainda vem. Ocupam o espaço que a
+                        imagem vai ocupar, então a galeria não salta quando ela chega. */}
+                    {Array.from({ length: faltamChegar }, (_, i) => (
+                      <li
+                        key={`vindo-${i}`}
+                        className={styles.itemGaleria}
+                        data-testid="imagem-carregando"
+                      >
+                        <div className={styles.imagemDesmarcada}>
+                          <div className={styles.miniaturaCarregando} aria-hidden="true" />
+                          <small>Gerando…</small>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                  {travaVisivel && (
+                    <small className={styles.nota} data-testid="aviso-ultima-imagem">
+                      Pelo menos uma imagem fica marcada. Desmarque outra antes, ou desligue
+                      as imagens e gere de novo.
+                    </small>
+                  )}
+                </div>
+              )}
             </section>
           )}
         </div>
@@ -449,16 +710,16 @@ export default function PainelConteudoIA({
               disabled={rodando || Boolean(bloqueio)}
               data-testid="gerar"
             >
-              {rodando ? "Gerando…" : titulos ? "Gerar de novo" : "Gerar"}
+              {rodando ? "Gerando…" : temResultado ? "Gerar de novo" : "Gerar"}
             </button>
             <button
               type="button"
               className={styles.primario}
-              onClick={aplicar}
-              disabled={!podeAplicar(estado)}
+              onClick={() => void aplicar()}
+              disabled={!podeAplicar(estado) || enviandoImagens}
               data-testid="aplicar"
             >
-              Aplicar ao produto
+              {enviandoImagens ? "Salvando as imagens…" : "Aplicar ao produto"}
             </button>
           </div>
           <small className={styles.nota}>Nada é salvo: você revisa e salva o produto depois.</small>

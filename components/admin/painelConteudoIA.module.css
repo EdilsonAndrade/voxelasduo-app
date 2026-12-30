@@ -126,6 +126,37 @@
   gap: 0.5rem;
 }
 
+.miniaturaCarregando {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  border-radius: 8px;
+  /* Pulsa de leve: diz "ainda vem" sem precisar de um spinner por miniatura. */
+  background: linear-gradient(
+    100deg,
+    rgba(17, 17, 17, 0.06) 30%,
+    rgba(17, 17, 17, 0.12) 50%,
+    rgba(17, 17, 17, 0.06) 70%
+  );
+  background-size: 300% 100%;
+  animation: brilhoCarregando 1.4s ease-in-out infinite;
+}
+
+@keyframes brilhoCarregando {
+  from {
+    background-position: 150% 0;
+  }
+  to {
+    background-position: -50% 0;
+  }
+}
+
+/* Quem pediu menos movimento na tela recebe um bloco parado, não um piscando. */
+@media (prefers-reduced-motion: reduce) {
+  .miniaturaCarregando {
+    animation: none;
+  }
+}
+
 .miniatura {
   position: relative;
   aspect-ratio: 1;
@@ -312,6 +343,110 @@
 .nota {
   font-size: 0.75rem;
   opacity: 0.75;
+}
+
+/* --- O que gerar e a galeria de imagens (EDI-160) --- */
+
+.oQueGerar {
+  margin: 0;
+  padding: 0.75rem 0.85rem;
+  border: 1px solid rgba(17, 17, 17, 0.12);
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.chave {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.chave input {
+  width: 1.05rem;
+  height: 1.05rem;
+  /* No celular o alvo de toque precisa dar conta do dedo, não só do cursor. */
+  min-width: 1.05rem;
+}
+
+.contagemImagens {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.9rem;
+  margin-top: 0.15rem;
+}
+
+.contagemImagens input {
+  width: 4.5rem;
+  padding: 0.4rem 0.5rem;
+  border: 1px solid rgba(17, 17, 17, 0.2);
+  border-radius: 8px;
+  font-size: 1rem;
+}
+
+.avisoMercadoLivre {
+  margin: 0;
+  font-size: 0.8rem;
+  opacity: 0.85;
+}
+
+.galeria {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  /* Duas colunas no celular, três a partir do painel largo: a miniatura precisa
+     ser grande o bastante para dar para julgar a foto. */
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.itemGaleria {
+  margin: 0;
+}
+
+.imagemMarcada,
+.imagemDesmarcada {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.35rem;
+  border-radius: 10px;
+  cursor: pointer;
+  font-size: 0.75rem;
+  border: 2px solid transparent;
+}
+
+.imagemMarcada {
+  border-color: rgba(17, 17, 17, 0.55);
+  background: rgba(17, 17, 17, 0.05);
+}
+
+.imagemDesmarcada {
+  /* Desmarcada fica visivelmente apagada: a diferença não pode depender só da
+     caixinha, que no celular é pequena. */
+  opacity: 0.55;
+  border-color: rgba(17, 17, 17, 0.12);
+}
+
+.miniatura {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  object-fit: cover;
+  border-radius: 8px;
+  background: rgba(17, 17, 17, 0.06);
+}
+
+@media (min-width: 900px) {
+  .galeria {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 
 @media (min-width: 900px) {

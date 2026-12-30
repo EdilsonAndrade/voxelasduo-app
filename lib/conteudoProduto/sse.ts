@@ -12,16 +12,19 @@
  * CRLF. Um leitor ingênuo perde eventos nos dois casos.
  */
 
+import { ORDEM_EVENTOS } from "./tipos";
 import type { EventoConteudo, NomeEvento } from "./tipos";
 
-const NOMES_VALIDOS: readonly NomeEvento[] = [
-  "titles",
-  "description",
-  "dimensions",
-  "objections",
-  "done",
-  "error",
-];
+/**
+ * Os nomes que o leitor reconhece.
+ *
+ * Sai de `ORDEM_EVENTOS` em vez de ser uma segunda lista escrita à mão, mais `error`,
+ * que não faz parte da ordem feliz. Essa segunda lista já custou caro uma vez: quando
+ * as imagens entraram no contrato 1.1, o serviço passou a mandar `image` e o leitor
+ * continuou descartando em silêncio, e o painel não mostrava foto nenhuma sem nenhum
+ * erro à vista. Derivar de uma fonte só é o que impede isso de voltar.
+ */
+const NOMES_VALIDOS: readonly NomeEvento[] = [...ORDEM_EVENTOS, "error"];
 
 /** Um quadro cru, antes de sabermos se o nome é um evento que conhecemos. */
 export interface QuadroBruto {

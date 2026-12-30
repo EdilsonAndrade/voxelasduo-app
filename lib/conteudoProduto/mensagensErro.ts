@@ -26,6 +26,12 @@ const MENSAGENS: Record<CodigoErro, string> = {
   photo_too_large: "Uma das fotos passa de 5 MB mesmo depois de reduzida. Troque por outra.",
   unsupported_format: "Uma das fotos está num formato que não dá para enviar. Use JPEG, PNG ou WebP.",
   provider_failed: "A geração falhou no serviço de IA. Tente de novo em alguns instantes.",
+  // Contrato 1.1 (EDI-160). Cada uma diz qual parte falhou, porque as partes são
+  // independentes e o vendedor precisa saber o que ainda vale.
+  invalid_image_count: "Escolha de 3 a 9 imagens.",
+  nothing_requested: "Escolha ao menos uma coisa para gerar: imagens, texto ou objeções.",
+  image_provider_failed:
+    "A geração das imagens falhou. O texto continua válido e pode ser aplicado.",
 };
 
 /**

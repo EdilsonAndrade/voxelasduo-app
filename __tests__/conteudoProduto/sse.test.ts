@@ -222,3 +222,37 @@ describe("o exemplo do contrato", () => {
     }
   );
 });
+
+// --- Contrato 1.1: os eventos de imagem (EDI-160, T024) ---
+
+describe("os eventos de imagem", () => {
+  it("reconhece `image` e entrega os campos do fio", () => {
+    const quadro = {
+      nome: "image",
+      dados: JSON.stringify({
+        kind: "scene",
+        position: 1,
+        media_type: "image/jpeg",
+        data_base64: "/9j/abc",
+      }),
+    };
+
+    expect(interpretarQuadro(quadro)).toEqual({
+      nome: "image",
+      dados: { kind: "scene", position: 1, media_type: "image/jpeg", data_base64: "/9j/abc" },
+    });
+  });
+
+  it("reconhece `image_summary`", () => {
+    const quadro = {
+      nome: "image_summary",
+      dados: JSON.stringify({ requested: 3, delivered: 4, measurement_included: true }),
+    };
+
+    expect(interpretarQuadro(quadro)?.nome).toBe("image_summary");
+  });
+
+  it("segue ignorando um nome que não conhece, sem derrubar a execução", () => {
+    expect(interpretarQuadro({ nome: "thumbnail", dados: "{}" })).toBeUndefined();
+  });
+});

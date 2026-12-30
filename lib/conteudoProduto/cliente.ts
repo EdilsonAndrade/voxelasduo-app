@@ -35,11 +35,16 @@ function montarCorpo(pedido: PedidoConteudo): FormData {
   const nota = pedido.nota?.trim();
   if (nota) corpo.append("note", nota);
 
-  // Desligado de propósito, e explicitamente: no contrato 1.1 a ausência do
-  // campo significa `true`, então omiti-lo faria cada geração produzir três
-  // imagens — cobradas por imagem — que este painel ainda não sabe mostrar.
-  // O painel de seleção (EDI-160, fase D) troca isto pela escolha do vendedor.
-  corpo.append("generate_images", "false");
+  // As chaves do contrato 1.1, sempre explícitas. A ausência significa `true` do
+  // outro lado, e imagem é cobrada por imagem: deixar o padrão decidir faria o
+  // vendedor pagar por imagens que não pediu. Quem monta o pedido escolhe.
+  corpo.append("generate_images", String(pedido.gerarImagens ?? false));
+  corpo.append("generate_text", String(pedido.gerarTexto ?? true));
+  corpo.append("generate_objections", String(pedido.gerarObjecoes ?? true));
+
+  if (pedido.quantidadeImagens !== undefined) {
+    corpo.append("image_count", String(pedido.quantidadeImagens));
+  }
 
   return corpo;
 }
