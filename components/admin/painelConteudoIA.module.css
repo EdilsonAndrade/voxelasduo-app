@@ -418,7 +418,6 @@
   gap: 0.3rem;
   padding: 0.35rem;
   border-radius: 10px;
-  cursor: pointer;
   font-size: 0.75rem;
   border: 2px solid transparent;
 }
@@ -447,6 +446,123 @@
   .galeria {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
+}
+
+/* --- Ampliar a imagem e salvar no computador --- */
+
+/* A miniatura inteira é o botão de ampliar: no celular o alvo tem de ser a foto,
+   não um ícone de 24 px em cima dela. */
+.ampliar {
+  position: relative;
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: none;
+  background: none;
+  border-radius: 8px;
+  cursor: zoom-in;
+}
+
+.ampliar:focus-visible {
+  outline: 2px solid var(--accent, #26b5ce);
+  outline-offset: 2px;
+}
+
+.lupa {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  border-radius: 7px;
+  background: rgba(17, 17, 17, 0.68);
+  color: #fff;
+  font-size: 0.8rem;
+  line-height: 1;
+}
+
+/* Marcar passou a ser a caixinha e a legenda, já que a foto agora amplia. */
+.escolha {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 28px;
+  cursor: pointer;
+}
+
+.escolha input {
+  width: 1.05rem;
+  height: 1.05rem;
+  min-width: 1.05rem;
+}
+
+.baixar {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  margin-top: 0.4rem;
+}
+
+.botaoBaixar {
+  min-height: 44px;
+  border-radius: 12px;
+  border: 2px solid var(--surface-line);
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.botaoBaixar:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* A imagem ampliada cobre o painel inteiro: é olhando grande que se decide se a foto
+   vai para o anúncio. `z-index` relativo à sobreposição do painel, que já é 120. */
+.sobreposicao {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  background: rgba(0, 0, 0, 0.84);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.8rem;
+  padding: 1.5rem 1rem;
+  cursor: zoom-out;
+}
+
+.fotoAmpliada {
+  max-width: min(92vw, 60rem);
+  max-height: 72vh;
+  object-fit: contain;
+  border-radius: 12px;
+  background: #fff;
+}
+
+.legendaAmpliada {
+  margin: 0;
+  color: #fff;
+  font-size: 0.9rem;
+  text-align: center;
+}
+
+.fecharAmpliada {
+  font: inherit;
+  font-weight: 700;
+  font-size: 0.9rem;
+  min-height: 44px;
+  padding: 0.5rem 1.2rem;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  background: transparent;
+  color: #fff;
+  cursor: pointer;
 }
 
 @media (min-width: 900px) {

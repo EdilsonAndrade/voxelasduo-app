@@ -147,6 +147,114 @@
   color: #2f8f52;
 }
 
+/* --- Marcar várias e salvar numa pasta --- */
+
+.barra {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.8rem;
+}
+
+.btnMarcar {
+  font-family: var(--font-body);
+  font-weight: 700;
+  font-size: 0.85rem;
+  min-height: 2.4rem;
+  padding: 0 0.9rem;
+  border: 2px solid var(--surface-line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--roxo);
+  cursor: pointer;
+}
+
+.contagemMarcadas {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--texto-soft);
+}
+
+/* A foto inteira marca e desmarca: no celular o alvo tem de ser a foto, não a
+   caixinha de 18 px. Ela fica por cima, com um halo branco para aparecer também
+   sobre foto clara. */
+.escolha {
+  position: relative;
+  display: block;
+  cursor: pointer;
+}
+
+.escolha input {
+  position: absolute;
+  top: 0.45rem;
+  left: 0.45rem;
+  z-index: 1;
+  width: 1.15rem;
+  height: 1.15rem;
+  margin: 0;
+  border-radius: 4px;
+  background: #fff;
+  accent-color: var(--roxo);
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.85);
+  cursor: pointer;
+}
+
+.item:not(.itemMarcado) .escolha {
+  /* Desmarcada fica apagada: a diferença não pode depender só da caixinha. */
+  opacity: 0.5;
+}
+
+.itemMarcado {
+  border-color: var(--roxo);
+}
+
+/* Fica colado no fim do card: com dez fotos na grade, o botão sairia da tela. */
+.salvar {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  margin-top: 1.1rem;
+  padding-top: 0.9rem;
+  border-top: 2px solid var(--surface-line);
+  background: var(--surface);
+}
+
+.btnSalvar {
+  font-family: var(--font-body);
+  font-weight: 800;
+  font-size: 0.95rem;
+  min-height: 2.9rem;
+  padding: 0 1.2rem;
+  border: 2px solid var(--roxo);
+  border-radius: 12px;
+  background: var(--roxo);
+  color: #fff;
+  cursor: pointer;
+}
+
+.btnSalvar:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.recado {
+  margin: 0;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: #2f8f52;
+}
+
+.avisos {
+  margin: 0;
+  padding-left: 1.1rem;
+  font-size: 0.82rem;
+  color: #a4601a;
+}
+
 @media (max-width: 768px) {
   .grade {
     grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr));
