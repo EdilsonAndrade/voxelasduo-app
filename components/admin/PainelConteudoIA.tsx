@@ -19,6 +19,10 @@ import {
   camposQueSeraoSobrescritos,
   type CamposPreenchiveis,
 } from "@/lib/conteudoProduto/aplicarAoFormulario";
+import {
+  baixarImagensSelecionadas,
+  mensagemDoDownload,
+} from "@/lib/conteudoProduto/baixarImagens";
 import { FalhaConteudoProduto } from "@/lib/conteudoProduto/cliente";
 import { CENARIOS, ROTULO_CENARIO, type CenarioDuble } from "@/lib/conteudoProduto/clienteFalso";
 import {
@@ -46,6 +50,7 @@ import {
   MAXIMO_IMAGENS,
   MINIMO_IMAGENS,
   type ClienteConteudoProduto,
+  type ImagemGerada,
 } from "@/lib/conteudoProduto/tipos";
 import styles from "./painelConteudoIA.module.css";
 
@@ -60,6 +65,18 @@ export interface PainelConteudoIAProps {
   modoDuble?: boolean;
   onTrocarCenario?: (cenario: CenarioDuble) => void;
   cenario?: CenarioDuble;
+}
+
+/** A legenda curta embaixo da miniatura. */
+function legendaDaImagem(imagem: ImagemGerada): string {
+  return imagem.kind === "measurement" ? "Medidas" : `Imagem ${imagem.position + 1}`;
+}
+
+/** Como a imagem é citada numa frase — serve de `alt` e de rótulo dos botões. */
+function descricaoDaImagem(imagem: ImagemGerada): string {
+  return imagem.kind === "measurement"
+    ? "Imagem com as medidas do produto"
+    : `Imagem ${imagem.position + 1} do produto`;
 }
 
 const ORIGEM_LEGIVEL: Record<string, string> = {
@@ -94,6 +111,10 @@ export default function PainelConteudoIA({
   const [gerarObjecoes, setGerarObjecoes] = useState(true);
   const [quantidadeImagens, setQuantidadeImagens] = useState(MINIMO_IMAGENS);
   const [enviandoImagens, setEnviandoImagens] = useState(false);
+  /** A posição da imagem aberta em tela cheia, ou `null` com a galeria normal. */
+  const [ampliada, setAmpliada] = useState<number | null>(null);
+  const [salvando, setSalvando] = useState(false);
+  const [recadoDoDownload, setRecadoDoDownload] = useState<string | null>(null);
 
   const abortRef = useRef<AbortController | null>(null);
   const entradaArquivo = useRef<HTMLInputElement>(null);
@@ -109,6 +130,18 @@ export default function PainelConteudoIA({
   }, [aberto]);
 
   useEffect(() => () => abortRef.current?.abort(), []);
+
+  // Esc fecha a imagem ampliada, como no resto do admin. Fecha só ela: quem está
+  // olhando a foto grande quer voltar para a galeria, não perder a execução inteira.
+  useEffect(() => {
+    if (ampliada === null) return;
+
+    const aoTeclar = (evento: KeyboardEvent) => {
+      if (evento.key === "Escape") setAmpliada(null);
+    };
+    window.addEventListener("keydown", aoTeclar);
+    return () => window.removeEventListener("keydown", aoTeclar);
+  }, [ampliada]);
 
   const titulos = estado.titulos;
   const curto = tituloCurto ?? titulos?.short ?? "";
@@ -150,6 +183,8 @@ export default function PainelConteudoIA({
     setTituloCurto(undefined);
     setTituloLongo(undefined);
     setDescricaoEditada(undefined);
+    setAmpliada(null);
+    setRecadoDoDownload(null);
     despachar({
       tipo: "enviar",
       pediu: {
@@ -205,6 +240,26 @@ export default function PainelConteudoIA({
     }
   }
 
+  /**
+   * Salva no computador as imagens marcadas, sem passar pelo produto.
+   *
+   * O anúncio no Shopee e no Mercado Livre é feito à mão, subindo arquivo por arquivo:
+   * sem isto o vendedor teria de aplicar, salvar o produto, abrir a lista e baixar de
+   * lá — três telas para pegar as fotos que já estão na frente dele.
+   */
+  async function salvarNoComputador() {
+    setSalvando(true);
+    setRecadoDoDownload(null);
+
+    try {
+      const resultado = await baixarImagensSelecionadas(estado.imagens, estado.selecionadas);
+      if (resultado.falhas.length > 0) setAvisos(resultado.falhas);
+      setRecadoDoDownload(mensagemDoDownload(resultado));
+    } finally {
+      setSalvando(false);
+    }
+  }
+
   /** Mexer nas fotos ou na nota depois de falhar libera o envio de novo (FR-023). */
   function aoMexerNaEntrada() {
     if (estado.fase === "falhou") despachar({ tipo: "reiniciar" });
@@ -247,6 +302,8 @@ export default function PainelConteudoIA({
 
   const aviso = avisoDeFaltantes(estado.resumoImagens);
   const marcadas = estado.selecionadas.size;
+  /** A imagem aberta em tela cheia. Some sozinha se a execução trocar as imagens. */
+  const imagemAmpliada = estado.imagens.find((imagem) => imagem.position === ampliada);
   /**
    * Quantas imagens ainda estão sendo geradas.
    *
@@ -634,37 +691,45 @@ export default function PainelConteudoIA({
 
                       return (
                         <li key={imagem.position} className={styles.itemGaleria}>
-                          <label
+                          <div
                             className={marcada ? styles.imagemMarcada : styles.imagemDesmarcada}
                           >
-                            <input
-                              type="checkbox"
-                              checked={marcada}
-                              disabled={travada}
-                              onChange={() =>
-                                despachar({ tipo: "alternarImagem", position: imagem.position })
-                              }
-                              data-testid={`imagem-${imagem.position}`}
-                            />
-                            {/* `next/image` não serve aqui: a fonte é um data URL que só
-                                existe nesta sessão, e o otimizador precisa de uma URL que
-                                ele possa buscar. */}
-                            {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img
-                              src={comoDataUrl(imagem)}
-                              alt={
-                                imagem.kind === "measurement"
-                                  ? "Imagem com as medidas do produto"
-                                  : `Imagem ${imagem.position + 1} do produto`
-                              }
-                              className={styles.miniatura}
-                            />
-                            <small>
-                              {imagem.kind === "measurement"
-                                ? "Medidas"
-                                : `Imagem ${imagem.position + 1}`}
-                            </small>
-                          </label>
+                            {/* A miniatura amplia em vez de marcar: do tamanho que ela cabe
+                                no painel não dá para julgar a foto, e é olhando grande que o
+                                vendedor decide se ela vai para o anúncio. Quem marca é a
+                                caixinha logo abaixo. */}
+                            <button
+                              type="button"
+                              className={styles.ampliar}
+                              onClick={() => setAmpliada(imagem.position)}
+                              aria-label={`Ampliar ${descricaoDaImagem(imagem)}`}
+                            >
+                              {/* `next/image` não serve aqui: a fonte é um data URL que só
+                                  existe nesta sessão, e o otimizador precisa de uma URL que
+                                  ele possa buscar. */}
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img
+                                src={comoDataUrl(imagem)}
+                                alt={descricaoDaImagem(imagem)}
+                                className={styles.miniatura}
+                              />
+                              <span className={styles.lupa} aria-hidden="true">
+                                ⤢
+                              </span>
+                            </button>
+                            <label className={styles.escolha}>
+                              <input
+                                type="checkbox"
+                                checked={marcada}
+                                disabled={travada}
+                                onChange={() =>
+                                  despachar({ tipo: "alternarImagem", position: imagem.position })
+                                }
+                                data-testid={`imagem-${imagem.position}`}
+                              />
+                              <small>{legendaDaImagem(imagem)}</small>
+                            </label>
+                          </div>
                         </li>
                       );
                     })}
@@ -689,6 +754,40 @@ export default function PainelConteudoIA({
                       Pelo menos uma imagem fica marcada. Desmarque outra antes, ou desligue
                       as imagens e gere de novo.
                     </small>
+                  )}
+
+                  {/* As mesmas fotos ainda precisam ser enviadas à mão no Shopee e no
+                      Mercado Livre, então salvar no computador fica junto da galeria, e não
+                      depois de salvar o produto. */}
+                  {estado.imagens.length > 0 && faltamChegar === 0 && (
+                    <div className={styles.baixar}>
+                      <button
+                        type="button"
+                        className={styles.botaoBaixar}
+                        onClick={() => void salvarNoComputador()}
+                        disabled={salvando || marcadas === 0}
+                        data-testid="baixar-imagens"
+                      >
+                        {salvando
+                          ? "Salvando…"
+                          : `Salvar ${marcadas} ${
+                              marcadas === 1 ? "imagem marcada" : "imagens marcadas"
+                            } no computador`}
+                      </button>
+                      <small className={styles.nota}>
+                        Escolha a pasta do anúncio e as imagens caem lá, prontas para subir no
+                        Shopee e no Mercado Livre. No celular elas vão para os downloads.
+                      </small>
+                      {recadoDoDownload && (
+                        <small
+                          className={styles.nota}
+                          role="status"
+                          data-testid="recado-download"
+                        >
+                          {recadoDoDownload}
+                        </small>
+                      )}
+                    </div>
                   )}
                 </div>
               )}
@@ -724,6 +823,32 @@ export default function PainelConteudoIA({
           </div>
           <small className={styles.nota}>Nada é salvo: você revisa e salva o produto depois.</small>
         </footer>
+
+        {imagemAmpliada && (
+          <div
+            className={styles.sobreposicao}
+            role="dialog"
+            aria-modal="true"
+            aria-label={descricaoDaImagem(imagemAmpliada)}
+            onClick={() => setAmpliada(null)}
+            data-testid="imagem-ampliada"
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              className={styles.fotoAmpliada}
+              src={comoDataUrl(imagemAmpliada)}
+              alt={descricaoDaImagem(imagemAmpliada)}
+            />
+            <p className={styles.legendaAmpliada}>{legendaDaImagem(imagemAmpliada)}</p>
+            <button
+              type="button"
+              className={styles.fecharAmpliada}
+              onClick={() => setAmpliada(null)}
+            >
+              Fechar
+            </button>
+          </div>
+        )}
       </aside>
     </div>
   );
